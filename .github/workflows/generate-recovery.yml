@@ -107,7 +107,6 @@ jobs:
             fi
             echo "dump_path=$(realpath "$DUMP_SOURCE")" >> "$GITHUB_OUTPUT"
           else
-            # Auto-detect dump inside dumps/ (supports .tar.gz, .tgz, .tar, and .zip)
             FOUND="$(find dumps -maxdepth 1 -type f \( \
               -name 'recovery_dump_*.tar.gz' -o -name 'recovery_dump_*.tgz' -o \
               -name 'recovery_dump_*.tar' -o -name 'recovery_dump_*.zip' \) | sort | head -n1)"
@@ -333,6 +332,26 @@ jobs:
           name: recovery-device-tree-${{ needs.generate-tree.outputs.codename }}
           path: ${{ steps.sync.outputs.src_dir }}/${{ needs.generate-tree.outputs.device_path }}
 
+      - name: Force Product Name to twrp_note_16
+        run: |
+          DT="${{ steps.sync.outputs.src_dir }}/${{ needs.generate-tree.outputs.device_path }}"
+          cd "$DT"
+          # إعادة تسمية ملف المنتج
+          if [ -f "omni_Note_16.mk" ]; then
+            mv "omni_Note_16.mk" "twrp_note_16.mk"
+          fi
+          # تحديث AndroidProducts.mk
+          cat > AndroidProducts.mk <<'EOF'
+          PRODUCT_MAKEFILES := \
+              $(LOCAL_DIR)/twrp_note_16.mk
+
+          COMMON_LUNCH_CHOICES := \
+              twrp_note_16-user \
+              twrp_note_16-userdebug \
+              twrp_note_16-eng
+          EOF
+          echo "Product name forced to twrp_note_16"
+
       - name: Verify injected device tree layout
         run: |
           DT="${{ steps.sync.outputs.src_dir }}/${{ needs.generate-tree.outputs.device_path }}"
@@ -340,6 +359,7 @@ jobs:
           ls -la "$DT"
           test -f "$DT/BoardConfig.mk"
           test -f "$DT/AndroidProducts.mk"
+          test -f "$DT/twrp_note_16.mk" || echo "::warning::twrp_note_16.mk not found, check naming."
 
       - name: Download stock vendor_boot.img for safe fragment repacking (if available)
         if: needs.generate-tree.outputs.build_target == 'vendorboot'
@@ -381,7 +401,6 @@ jobs:
           [ "$TARGET_OVERRIDE" != "auto" ] && TARGET="$TARGET_OVERRIDE"
           echo "target=$TARGET" >> "$GITHUB_OUTPUT"
 
-          # Keep Soong's Go heap bounded on 16 GB GitHub runners
           export GOGC=40
           export GOMEMLIMIT=11GiB
 
@@ -439,7 +458,6 @@ jobs:
           int acquire_wake_lock(int lock, const char* id) { (void)lock; (void)id; return 0; }
           int release_wake_lock(const char* id) { (void)id; return 0; }
           EOF
-            # Stage Android-userspace Trusty storage protocol header (only #include <stdint.h>; avoids bootloader trusty/sysdeps.h)
             STORAGE_H="$SRC_DIR/trusty/user/base/interface/storage/include/interface/storage/storage.h"
             if [ -f "$STORAGE_H" ]; then
               cp -f "$STORAGE_H" "$SP_DIR/stub_include/interface/storage/storage.h"
@@ -484,7 +502,6 @@ jobs:
           }
           EOF
             fi
-            # Ensure libgsi_headers allows recovery builds
             python3 - "$SRC_DIR" <<'PY'
           import pathlib, re, sys
           root = pathlib.Path(sys.argv[1])
@@ -521,8 +538,6 @@ jobs:
           find "$OUT_PROD" -maxdepth 1 -type f \( -name '*.img' -o -name '*AERA*.zip' -o -name '*OrangeFox*.zip' -o -name '*PBRP*.zip' \) \
             -exec cp -v {} "$HOME/forge_release/" \;
 
-          # Safe vendor_boot v4 fragment repack: replace ONLY vendor_ramdisk/recovery.cpio in stock vendor_boot.img
-          # so stock Android platform ramdisk, bootconfig, cmdline & header stay 100% intact!
           if [ "$TARGET" = "vendorboot" ] && [ -f /tmp/forge_stock/vendor_boot.img ] && [ -f "$OUT_PROD/vendor_boot.img" ]; then
             MAGISKBOOT=""
             for mb in \
@@ -545,9 +560,6 @@ jobs:
                 [ -f "$cand" ] && { BUILT_REC="$cand"; break; }
               done
               if [ -n "$BUILT_REC" ]; then
-                # On 64 MB vendor_boot v4 partitions (e.g. Pixel 7/8/9 Tensor), ABL enforces a ~55 MB compressed
-                # total vendor_ramdisk cap. Note `magiskboot unpack -n` leaves recovery.cpio compressed (lz4_legacy),
-                # so when compressed size exceeds 49 MB, decompress -> losslessly prune CJK font & terminfo -> recompress.
                 STOCK_VB_SZ="$(stat -c%s /tmp/forge_stock/vendor_boot.img)"
                 REC_CPIO_SZ="$(stat -c%s "$BUILT_REC")"
                 if [ "$STOCK_VB_SZ" -le 67108864 ] && [ "$REC_CPIO_SZ" -gt 51380224 ]; then
