@@ -332,15 +332,15 @@ jobs:
           name: recovery-device-tree-${{ needs.generate-tree.outputs.codename }}
           path: ${{ steps.sync.outputs.src_dir }}/${{ needs.generate-tree.outputs.device_path }}
 
-      - name: Force Product Name to twrp_note_16 and Fix Paths
+      - name: Force Product Name, Fix Paths & Remove Obsolete Flags
         run: |
           DT="${{ steps.sync.outputs.src_dir }}/${{ needs.generate-tree.outputs.device_path }}"
           cd "$DT"
-          # إعادة تسمية ملف المنتج
+          # 1. إعادة تسمية ملف المنتج
           if [ -f "omni_Note_16.mk" ]; then
             mv "omni_Note_16.mk" "twrp_note_16.mk"
           fi
-          # تحديث AndroidProducts.mk
+          # 2. تحديث AndroidProducts.mk
           cat > AndroidProducts.mk <<'EOF'
           PRODUCT_MAKEFILES := \
               $(LOCAL_DIR)/twrp_note_16.mk
@@ -350,9 +350,13 @@ jobs:
               twrp_note_16-userdebug \
               twrp_note_16-eng
           EOF
-          # تصحيح المسار داخل twrp_note_16.mk
+          # 3. تصحيح المسار داخل twrp_note_16.mk
           sed -i 's/device\/hotwav\/Note_16/device\/hotwav\/note_16/g' twrp_note_16.mk
-          echo "Product name and paths forced successfully."
+          # 4. حذف السطر المهجور من device.mk (إصلاح الخطأ الحالي)
+          sed -i '/PRODUCT_STATIC_BOOT_CONTROL_HAL/d' device.mk
+          # 5. إصلاح استباقي: إزالة المسافات الزائدة في بداية أسطر المعمارية في BoardConfig.mk
+          sed -i 's/^[[:space:]]*TARGET_/TARGET_/g' BoardConfig.mk
+          echo "Product name, paths, and obsolete flags fixed."
 
       - name: Verify injected device tree layout
         run: |
