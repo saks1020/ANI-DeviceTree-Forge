@@ -17,13 +17,13 @@ AB_OTA_PARTITIONS += \
     product \
     vendor_dlkm \
     system_dlkm \
-    dtbo \
-    vbmeta_system \
     boot \
+    vbmeta_system \
     system_ext \
     vendor \
-    system \
+    dtbo \
     vbmeta \
+    system \
     vbmeta_vendor
 BOARD_USES_RECOVERY_AS_BOOT := true
 
