@@ -13,18 +13,18 @@ ALLOW_MISSING_DEPENDENCIES := true
 # A/B
 AB_OTA_UPDATER := true
 AB_OTA_PARTITIONS += \
-    boot \
-    vbmeta_system \
-    system_ext \
-    vendor \
-    dtbo \
-    vbmeta \
     vbmeta_vendor \
     system \
     odm \
     product \
     vendor_dlkm \
-    system_dlkm
+    system_dlkm \
+    boot \
+    vbmeta_system \
+    system_ext \
+    vendor \
+    dtbo \
+    vbmeta
 BOARD_USES_RECOVERY_AS_BOOT := true
 
 # Architecture
