@@ -356,7 +356,10 @@ jobs:
           # 3. إصلاح جميع المسارات الخاطئة (Note_16 إلى note_16) في كل الملفات
           find . -type f -exec sed -i 's/device\/hotwav\/Note_16/device\/hotwav\/note_16/g' {} +
           
-          # 4. إعادة كتابة device.mk بالكامل لضمان خلوه من الأخطاء
+          # 4. إصلاح مسار omni إلى twrp في twrp_note_16.mk
+          sed -i 's|vendor/omni/config/common.mk|vendor/twrp/config/common.mk|g' twrp_note_16.mk
+          
+          # 5. إعادة كتابة device.mk بالكامل لضمان خلوه من الأخطاء
           cat > device.mk <<'EOF'
           #
           # Copyright (C) 2026 The Android Open Source Project
