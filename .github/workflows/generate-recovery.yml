@@ -332,14 +332,16 @@ jobs:
           name: recovery-device-tree-${{ needs.generate-tree.outputs.codename }}
           path: ${{ steps.sync.outputs.src_dir }}/${{ needs.generate-tree.outputs.device_path }}
 
-      - name: Force Product Name, Fix Paths & Remove Obsolete Flags
+      - name: Force Product Name, Fix Paths & Rewrite device.mk
         run: |
           DT="${{ steps.sync.outputs.src_dir }}/${{ needs.generate-tree.outputs.device_path }}"
           cd "$DT"
+          
           # 1. إعادة تسمية ملف المنتج (إذا كان موجوداً)
           if [ -f "omni_Note_16.mk" ]; then
             mv "omni_Note_16.mk" "twrp_note_16.mk"
           fi
+          
           # 2. تحديث AndroidProducts.mk ليشير إلى الاسم الصحيح
           cat > AndroidProducts.mk <<'EOF'
           PRODUCT_MAKEFILES := \
@@ -350,19 +352,57 @@ jobs:
               twrp_note_16-userdebug \
               twrp_note_16-eng
           EOF
+          
           # 3. إصلاح جميع المسارات الخاطئة (Note_16 إلى note_16) في كل الملفات
           find . -type f -exec sed -i 's/device\/hotwav\/Note_16/device\/hotwav\/note_16/g' {} +
-          # 4. حذف السطر المهجور وتنظيف device.mk بالكامل
-          if [ -f "device.mk" ]; then
-            sed -i '/PRODUCT_STATIC_BOOT_CONTROL_HAL/d' device.mk
-            sed -i 's/[[:space:]]*\\$//' device.mk
-            sed -i '/^$/d' device.mk
-          fi
-          # 5. إزالة المسافات الزائدة في بداية أسطر المعمارية في BoardConfig.mk
-          if [ -f "BoardConfig.mk" ]; then
-            sed -i 's/^[[:space:]]*TARGET_/TARGET_/g' BoardConfig.mk
-          fi
-          echo "Product name, paths, and obsolete flags fixed successfully."
+          
+          # 4. إعادة كتابة device.mk بالكامل لضمان خلوه من الأخطاء
+          cat > device.mk <<'EOF'
+          #
+          # Copyright (C) 2026 The Android Open Source Project
+          #
+          # Licensed under the Apache License, Version 2.0 (the "License");
+          # you may not use this file except in compliance with the License.
+          # You may obtain a copy of the License at
+          #
+          #      http://www.apache.org/licenses/LICENSE-2.0
+          #
+          # Unless required by applicable law or agreed to in writing, software
+          # distributed under the License is distributed on an "AS IS" BASIS,
+          # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+          # See the License for the specific language governing permissions and
+          # limitations under the License.
+          #
+
+          LOCAL_PATH := device/hotwav/note_16
+
+          # Inherit from those products. Most specific first.
+          $(call inherit-product, $(SRC_TARGET_DIR)/product/core_64_bit.mk)
+          $(call inherit-product, $(SRC_TARGET_DIR)/product/full_base.mk)
+
+          # Product Specifics
+          PRODUCT_DEVICE := note_16
+          PRODUCT_NAME := twrp_note_16
+          PRODUCT_BRAND := HOTWAV
+          PRODUCT_MODEL := Note 16
+          PRODUCT_MANUFACTURER := HOTWAV
+
+          # Properties
+          TARGET_SUPPORTS_64_BIT_APPS := true
+          PRODUCT_USE_DYNAMIC_PARTITIONS := true
+          TARGET_IS_VAB := true
+          ENABLE_VIRTUAL_AB := true
+
+          # TWRP Specific
+          TW_INCLUDE_FASTBOOTD := true
+          TW_INCLUDE_CRYPTO := true
+          TW_INCLUDE_CRYPTO_FBE := true
+          TW_INCLUDE_FBE_METADATA_DECRYPT := true
+          TW_USE_FSCRYPT_POLICY := 2
+          PRODUCT_PACKAGES += fastbootd
+          EOF
+          
+          echo "Product name, paths, and device.mk fixed successfully."
 
       - name: Verify injected device tree layout
         run: |
