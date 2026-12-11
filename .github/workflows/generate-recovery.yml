@@ -332,7 +332,7 @@ jobs:
           name: recovery-device-tree-${{ needs.generate-tree.outputs.codename }}
           path: ${{ steps.sync.outputs.src_dir }}/${{ needs.generate-tree.outputs.device_path }}
 
-      - name: Force Product Name to twrp_note_16
+      - name: Force Product Name to twrp_note_16 and Fix Paths
         run: |
           DT="${{ steps.sync.outputs.src_dir }}/${{ needs.generate-tree.outputs.device_path }}"
           cd "$DT"
@@ -350,7 +350,9 @@ jobs:
               twrp_note_16-userdebug \
               twrp_note_16-eng
           EOF
-          echo "Product name forced to twrp_note_16"
+          # تصحيح المسار داخل twrp_note_16.mk
+          sed -i 's/device\/hotwav\/Note_16/device\/hotwav\/note_16/g' twrp_note_16.mk
+          echo "Product name and paths forced successfully."
 
       - name: Verify injected device tree layout
         run: |
