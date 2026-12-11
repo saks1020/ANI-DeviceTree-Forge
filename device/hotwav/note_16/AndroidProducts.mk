@@ -9,6 +9,8 @@ PRODUCT_MAKEFILES := \
     $(LOCAL_DIR)/omni_Note_16.mk
 
 COMMON_LUNCH_CHOICES := \
-    omni_Note_16-user \
-    omni_Note_16-userdebug \
-    omni_Note_16-eng
+    omni_Note_16-ap2a-user \
+    omni_Note_16-ap2a-userdebug \
+    omni_Note_16-ap2a-eng \
+    twrp_note_16-ap2a-eng \
+    twrp_note_16-trunk_staging-eng
