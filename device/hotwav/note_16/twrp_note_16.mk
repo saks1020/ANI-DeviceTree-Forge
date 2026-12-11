@@ -13,7 +13,7 @@ $(call inherit-product, $(SRC_TARGET_DIR)/product/full_base_telephony.mk)
 $(call inherit-product, vendor/omni/config/common.mk)
 
 # Inherit from Note_16 device
-$(call inherit-product, device/hotwav/Note_16/device.mk)
+$(call inherit-product, device/hotwav/note_16/device.mk)
 
 PRODUCT_DEVICE := Note_16
 PRODUCT_NAME := omni_Note_16
