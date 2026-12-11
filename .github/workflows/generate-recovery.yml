@@ -336,24 +336,34 @@ jobs:
         run: |
           DT="${{ steps.sync.outputs.src_dir }}/${{ needs.generate-tree.outputs.device_path }}"
           cd "$DT"
-          # 1. إعادة تسمية ملف المنتج
+          # 1. إعادة تسمية ملف المنتج (إذا كان موجوداً)
           if [ -f "omni_Note_16.mk" ]; then
             mv "omni_Note_16.mk" "twrp_note_16.mk"
           fi
-          # 2. تحديث AndroidProducts.mk
+          # 2. تحديث AndroidProducts.mk ليشير إلى الاسم الصحيح
           cat > AndroidProducts.mk <<'EOF'
           PRODUCT_MAKEFILES := \
               $(LOCAL_DIR)/twrp_note_16.mk
-
+          
           COMMON_LUNCH_CHOICES := \
               twrp_note_16-user \
               twrp_note_16-userdebug \
               twrp_note_16-eng
           EOF
-                  # 4. حذف السطر المهجور وتنظيف device.mk بالكامل
-          sed -i '/PRODUCT_STATIC_BOOT_CONTROL_HAL/d' device.mk
-          sed -i 's/[[:space:]]*\\$//' device.mk
-          sed -i '/^$/d' device.mk
+          # 3. إصلاح جميع المسارات الخاطئة (Note_16 إلى note_16) في كل الملفات
+          find . -type f -exec sed -i 's/device\/hotwav\/Note_16/device\/hotwav\/note_16/g' {} +
+          # 4. حذف السطر المهجور وتنظيف device.mk بالكامل
+          if [ -f "device.mk" ]; then
+            sed -i '/PRODUCT_STATIC_BOOT_CONTROL_HAL/d' device.mk
+            sed -i 's/[[:space:]]*\\$//' device.mk
+            sed -i '/^$/d' device.mk
+          fi
+          # 5. إزالة المسافات الزائدة في بداية أسطر المعمارية في BoardConfig.mk
+          if [ -f "BoardConfig.mk" ]; then
+            sed -i 's/^[[:space:]]*TARGET_/TARGET_/g' BoardConfig.mk
+          fi
+          echo "Product name, paths, and obsolete flags fixed successfully."
+
       - name: Verify injected device tree layout
         run: |
           DT="${{ steps.sync.outputs.src_dir }}/${{ needs.generate-tree.outputs.device_path }}"
