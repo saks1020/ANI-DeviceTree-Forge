@@ -350,14 +350,10 @@ jobs:
               twrp_note_16-userdebug \
               twrp_note_16-eng
           EOF
-          # 3. تصحيح المسار داخل twrp_note_16.mk
-          sed -i 's/device\/hotwav\/Note_16/device\/hotwav\/note_16/g' twrp_note_16.mk
-          # 4. حذف السطر المهجور من device.mk (إصلاح الخطأ الحالي)
+                  # 4. حذف السطر المهجور وتنظيف device.mk بالكامل
           sed -i '/PRODUCT_STATIC_BOOT_CONTROL_HAL/d' device.mk
-          # 5. إصلاح استباقي: إزالة المسافات الزائدة في بداية أسطر المعمارية في BoardConfig.mk
-          sed -i 's/^[[:space:]]*TARGET_/TARGET_/g' BoardConfig.mk
-          echo "Product name, paths, and obsolete flags fixed."
-
+          sed -i 's/[[:space:]]*\\$//' device.mk
+          sed -i '/^$/d' device.mk
       - name: Verify injected device tree layout
         run: |
           DT="${{ steps.sync.outputs.src_dir }}/${{ needs.generate-tree.outputs.device_path }}"
