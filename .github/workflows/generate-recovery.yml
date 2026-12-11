@@ -149,13 +149,9 @@ jobs:
             $EXTRA_ARGS \
             --meta-out /tmp/forge-dump/build_meta.json
           
-          # 👇 إجبار إعادة تسمية المنتج وإصلاح المسار فوراً بعد التوليد
-          if [ -f "device/hotwav/note_16/omni_Note_16.mk" ]; then
-            mv "device/hotwav/note_16/omni_Note_16.mk" "device/hotwav/note_16/twrp_note_16.mk"
-            sed -i 's/omni_Note_16/twrp_note_16/g' "device/hotwav/note_16/AndroidProducts.mk"
-          fi
-          if [ -f "device/hotwav/note_16/twrp_note_16.mk" ]; then
-            sed -i 's/device\/hotwav\/Note_16/device\/hotwav\/note_16/g' "device/hotwav/note_16/twrp_note_16.mk"
+          # 👇 حذف vendorsetup.sh فوراً بعد التوليد
+          if [ -f "device/hotwav/note_16/vendorsetup.sh" ]; then
+            rm -f "device/hotwav/note_16/vendorsetup.sh"
           fi
 
       - name: Extract stock vendor_boot.img for safe ramdisk-only patching (if present)
@@ -346,12 +342,15 @@ jobs:
           DT="${{ steps.sync.outputs.src_dir }}/${{ needs.generate-tree.outputs.device_path }}"
           cd "$DT"
           
-          # 1. إعادة تسمية ملف المنتج (إذا كان موجوداً)
+          # 1. حذف vendorsetup.sh لإجبار النظام على استخدام AndroidProducts.mk
+          rm -f vendorsetup.sh
+          
+          # 2. إعادة تسمية ملف المنتج (إذا كان موجوداً)
           if [ -f "omni_Note_16.mk" ]; then
             mv "omni_Note_16.mk" "twrp_note_16.mk"
           fi
           
-          # 2. تحديث AndroidProducts.mk ليشير إلى الاسم الصحيح
+          # 3. تحديث AndroidProducts.mk ليشير إلى الاسم الصحيح
           cat > AndroidProducts.mk <<'EOF'
           PRODUCT_MAKEFILES := \
               $(LOCAL_DIR)/twrp_note_16.mk
@@ -362,13 +361,13 @@ jobs:
               twrp_note_16-eng
           EOF
           
-          # 3. إصلاح جميع المسارات الخاطئة (Note_16 إلى note_16) في كل الملفات
+          # 4. إصلاح جميع المسارات الخاطئة (Note_16 إلى note_16) في كل الملفات
           find . -type f -exec sed -i 's/device\/hotwav\/Note_16/device\/hotwav\/note_16/g' {} +
           
-          # 4. إصلاح مسار omni إلى twrp في twrp_note_16.mk
+          # 5. إصلاح مسار omni إلى twrp في twrp_note_16.mk
           sed -i 's|vendor/omni/config/common.mk|vendor/twrp/config/common.mk|g' twrp_note_16.mk
           
-          # 5. إعادة كتابة device.mk بالكامل لضمان خلوه من الأخطاء
+          # 6. إعادة كتابة device.mk بالكامل لضمان خلوه من الأخطاء
           cat > device.mk <<'EOF'
           #
           # Copyright (C) 2026 The Android Open Source Project
