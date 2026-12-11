@@ -16,7 +16,7 @@ $(call inherit-product, vendor/omni/config/common.mk)
 $(call inherit-product, device/hotwav/Note_16/device.mk)
 
 PRODUCT_DEVICE := Note_16
-PRODUCT_NAME := omni_Note_16
+PRODUCT_NAME := twrp_note_16
 PRODUCT_BRAND := HOTWAV
 PRODUCT_MODEL := Note 16
 PRODUCT_MANUFACTURER := hotwav
