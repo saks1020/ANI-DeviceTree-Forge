@@ -15,7 +15,7 @@ on:
         description: 'Target Custom Recovery flavor'
         required: true
         type: choice
-        default: 'twrp'
+        default: 'orangefox'
         options:
           - twrp
           - orangefox
@@ -306,7 +306,7 @@ jobs:
             repo sync -c -j$(nproc --all) --force-sync --no-clone-bundle --no-tags --optimized-fetch
           elif [ "$FLAVOR" = "orangefox" ]; then
             BRANCH="${REQ_BRANCH}"
-            [ "$BRANCH" = "auto" ] && BRANCH="12.1"
+            [ "$BRANCH" = "auto" ] && BRANCH="14.1"
             SRC_DIR="$WORK/fox_${BRANCH}"
             git clone --depth=1 https://gitlab.com/OrangeFox/sync.git "$WORK/ofrp_sync"
             cd "$WORK/ofrp_sync"
@@ -336,84 +336,6 @@ jobs:
         with:
           name: recovery-device-tree-${{ needs.generate-tree.outputs.codename }}
           path: ${{ steps.sync.outputs.src_dir }}/${{ needs.generate-tree.outputs.device_path }}
-
-      - name: Force Product Name, Fix Paths & Rewrite device.mk
-        run: |
-          DT="${{ steps.sync.outputs.src_dir }}/${{ needs.generate-tree.outputs.device_path }}"
-          cd "$DT"
-          
-          # 1. حذف vendorsetup.sh لإجبار النظام على استخدام AndroidProducts.mk
-          rm -f vendorsetup.sh
-          
-          # 2. إعادة تسمية ملف المنتج (إذا كان موجوداً)
-          if [ -f "omni_Note_16.mk" ]; then
-            mv "omni_Note_16.mk" "twrp_note_16.mk"
-          fi
-          
-          # 3. تحديث AndroidProducts.mk ليشير إلى الاسم الصحيح
-          cat > AndroidProducts.mk <<'EOF'
-          PRODUCT_MAKEFILES := \
-              $(LOCAL_DIR)/twrp_note_16.mk
-          
-          COMMON_LUNCH_CHOICES := \
-              twrp_note_16-user \
-              twrp_note_16-userdebug \
-              twrp_note_16-eng
-          EOF
-          
-          # 4. إصلاح جميع المسارات الخاطئة (Note_16 إلى note_16) في كل الملفات
-          find . -type f -exec sed -i 's/device\/hotwav\/Note_16/device\/hotwav\/note_16/g' {} +
-          
-          # 5. إصلاح مسار omni إلى twrp في twrp_note_16.mk
-          sed -i 's|vendor/omni/config/common.mk|vendor/twrp/config/common.mk|g' twrp_note_16.mk
-          
-          # 6. إعادة كتابة device.mk بالكامل لضمان خلوه من الأخطاء
-          cat > device.mk <<'EOF'
-          #
-          # Copyright (C) 2026 The Android Open Source Project
-          #
-          # Licensed under the Apache License, Version 2.0 (the "License");
-          # you may not use this file except in compliance with the License.
-          # You may obtain a copy of the License at
-          #
-          #      http://www.apache.org/licenses/LICENSE-2.0
-          #
-          # Unless required by applicable law or agreed to in writing, software
-          # distributed under the License is distributed on an "AS IS" BASIS,
-          # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-          # See the License for the specific language governing permissions and
-          # limitations under the License.
-          #
-
-          LOCAL_PATH := device/hotwav/note_16
-
-          # Inherit from those products. Most specific first.
-          $(call inherit-product, $(SRC_TARGET_DIR)/product/core_64_bit.mk)
-          $(call inherit-product, $(SRC_TARGET_DIR)/product/full_base.mk)
-
-          # Product Specifics
-          PRODUCT_DEVICE := note_16
-          PRODUCT_NAME := twrp_note_16
-          PRODUCT_BRAND := HOTWAV
-          PRODUCT_MODEL := Note 16
-          PRODUCT_MANUFACTURER := HOTWAV
-
-          # Properties
-          TARGET_SUPPORTS_64_BIT_APPS := true
-          PRODUCT_USE_DYNAMIC_PARTITIONS := true
-          TARGET_IS_VAB := true
-          ENABLE_VIRTUAL_AB := true
-
-          # TWRP Specific
-          TW_INCLUDE_FASTBOOTD := true
-          TW_INCLUDE_CRYPTO := true
-          TW_INCLUDE_CRYPTO_FBE := true
-          TW_INCLUDE_FBE_METADATA_DECRYPT := true
-          TW_USE_FSCRYPT_POLICY := 2
-          PRODUCT_PACKAGES += fastbootd
-          EOF
-          
-          echo "Product name, paths, and device.mk fixed successfully."
 
       - name: Verify injected device tree layout
         run: |
@@ -455,6 +377,7 @@ jobs:
           TARGET_OVERRIDE: ${{ inputs.build_target_override }}
           AB_DEVICE: ${{ needs.generate-tree.outputs.ab_device }}
           VIRTUAL_AB: ${{ needs.generate-tree.outputs.virtual_ab }}
+          MANIFEST_BRANCH: ${{ steps.sync.outputs.branch }}
           MAINTAINER: ${{ inputs.maintainer }}
           ENABLE_CCACHE: ${{ inputs.use_ccache }}
           ENABLE_FBE: ${{ inputs.enable_fbe }}
@@ -587,6 +510,8 @@ jobs:
           set -e
           if [ "$FLAVOR" = "aera" ]; then
             lunch "${MAKEFILE_NAME}-bp2a-eng" || lunch "${MAKEFILE_NAME}-eng"
+          elif [ "$FLAVOR" = "orangefox" ] && [ "$MANIFEST_BRANCH" = "14.1" ]; then
+            lunch "${MAKEFILE_NAME}-ap2a-eng"
           else
             lunch "${MAKEFILE_NAME}-eng"
           fi
