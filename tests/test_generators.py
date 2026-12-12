@@ -20,12 +20,14 @@ import tempfile
 import unittest
 import zipfile
 from pathlib import Path
+from types import SimpleNamespace
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 GEN_DIR = REPO_ROOT / "generator"
 sys.path.insert(0, str(GEN_DIR))
 
 from common import extract_dump_archive  # noqa: E402
+from build_recovery_dt import normalize_twrp_product_tree  # noqa: E402
 
 
 def _create_synthetic_recovery_zip(dest_zip: Path) -> None:
@@ -231,6 +233,35 @@ def _create_synthetic_rom_tgz(dest_tgz: Path) -> None:
 
 
 class TestForgeGenerators(unittest.TestCase):
+    def test_normalize_legacy_twrpdtgen_omni_product(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            dt = Path(tmp) / "device" / "hotwav" / "note_16"
+            dt.mkdir(parents=True)
+            (dt / "omni_Note_16.mk").write_text(
+                "PRODUCT_DEVICE := Note_16\n"
+                "PRODUCT_NAME := omni_Note_16\n"
+                "$(call inherit-product, vendor/omni/config/common.mk)\n"
+                "$(call inherit-product, device/hotwav/Note_16/device.mk)\n",
+                encoding="utf-8",
+            )
+            (dt / "AndroidProducts.mk").write_text(
+                "PRODUCT_MAKEFILES := $(LOCAL_DIR)/omni_Note_16.mk\n",
+                encoding="utf-8",
+            )
+            normalize_twrp_product_tree(
+                dt, SimpleNamespace(vendor="hotwav", codename="note_16")
+            )
+            product = (dt / "twrp_note_16.mk").read_text(encoding="utf-8")
+            products = (dt / "AndroidProducts.mk").read_text(encoding="utf-8")
+            self.assertFalse((dt / "omni_Note_16.mk").exists())
+            self.assertIn("PRODUCT_DEVICE := note_16", product)
+            self.assertIn("PRODUCT_NAME := twrp_note_16", product)
+            self.assertIn("vendor/twrp/config/common.mk", product)
+            self.assertIn("device/hotwav/note_16/device.mk", product)
+            self.assertIn("$(LOCAL_DIR)/twrp_note_16.mk", products)
+            self.assertIn("twrp_note_16-eng", products)
+            self.assertNotIn("omni_Note_16", products)
+
     def test_mode1_recovery_orangefox_and_topological_ko(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)
