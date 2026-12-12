@@ -27,6 +27,10 @@ PRODUCT_STATIC_BOOT_CONTROL_HAL := \
     libz \
     libcutils
 
+# Generate the system task profile consumed by the recovery ramdisk.
+PRODUCT_COPY_FILES += \
+    system/core/libprocessgroup/profiles/task_profiles.json:system/etc/task_profiles.json
+
 PRODUCT_PACKAGES += \
     otapreopt_script \
     cppreopts.sh \

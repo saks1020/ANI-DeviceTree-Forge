@@ -607,7 +607,7 @@ COMMON_LUNCH_CHOICES := \\
             "    libaera_a17_compat \\\n"
             "    android.hardware.security.secureclock-V1-ndk\n\n"
             "PRODUCT_COPY_FILES += \\\n"
-            "    system/core/libprocessgroup/profiles/task_profiles.json:recovery/root/system/etc/task_profiles.json\n"
+            "    system/core/libprocessgroup/profiles/task_profiles.json:system/etc/task_profiles.json\n"
         )
 
     (dt_dir / "device.mk").write_text(
