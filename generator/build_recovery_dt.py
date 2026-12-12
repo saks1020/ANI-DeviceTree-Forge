@@ -2061,8 +2061,8 @@ def normalize_twrp_product_tree(dt_dir: Path, dev: DeviceIdentity) -> None:
         f"    $(LOCAL_DIR)/{product_name}.mk",
         "",
         "COMMON_LUNCH_CHOICES := \\",
-        f"    {product_name}-user \\",
-        f"    {product_name}-userdebug \\",
+        f"    {product_name}-trunk_staging-user \\",
+        f"    {product_name}-trunk_staging-userdebug \\",
         f"    {product_name}-trunk_staging-eng",
         "",
     ])
