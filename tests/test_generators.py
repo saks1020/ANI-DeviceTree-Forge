@@ -650,7 +650,10 @@ class TestForgeGenerators(unittest.TestCase):
             self.assertIn("PRODUCT_SOONG_NAMESPACES += device/google/cheetah", dev_mk)
             self.assertIn("libincfs", dev_mk)
             self.assertIn("libaera_a17_compat", dev_mk)
-            self.assertIn("task_profiles.json", dev_mk)
+            self.assertIn(
+                "system/core/libprocessgroup/profiles/task_profiles.json:system/etc/task_profiles.json",
+                dev_mk,
+            )
 
             bc = (dt / "BoardConfig.mk").read_text(encoding="utf-8")
             self.assertIn("BOARD_KERNEL_PAGESIZE := 2048", bc)

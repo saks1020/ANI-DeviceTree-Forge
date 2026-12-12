@@ -604,9 +604,7 @@ endif
             "    libincfs \\\n"
             "    libnativewindow \\\n"
             "    libaera_a17_compat \\\n"
-            "    android.hardware.security.secureclock-V1-ndk\n\n"
-            "PRODUCT_COPY_FILES += \\\n"
-            "    system/core/libprocessgroup/profiles/task_profiles.json:recovery/root/system/etc/task_profiles.json\n"
+            "    android.hardware.security.secureclock-V1-ndk\n"
         )
 
     (dt_dir / "device.mk").write_text(
@@ -624,6 +622,10 @@ PRODUCT_SHIPPING_API_LEVEL := {dev.first_api_level}
 PRODUCT_PACKAGES += \\
     android.hardware.fastboot@1.1-impl-mock \\
     fastbootd
+
+# Copy task profiles into system so recovery can include them in its ramdisk.
+PRODUCT_COPY_FILES += \\
+    system/core/libprocessgroup/profiles/task_profiles.json:system/etc/task_profiles.json
 {aera_dev_extras}""",
         encoding="utf-8",
     )
