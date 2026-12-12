@@ -346,14 +346,6 @@ jobs:
           test -f "$DT/AndroidProducts.mk"
           test -f "$DT/twrp_note_16.mk" || echo "::warning::twrp_note_16.mk not found, check naming."
 
-      - name: Download stock vendor_boot.img for safe fragment repacking (if available)
-        if: needs.generate-tree.outputs.build_target == 'vendorboot'
-        continue-on-error: true
-        uses: actions/download-artifact@v4
-        with:
-          name: stock-vendor-boot-${{ needs.generate-tree.outputs.codename }}
-          path: /tmp/forge_stock
-
       - name: Restore ccache for faster C/C++ rebuilds
         if: inputs.use_ccache == true
         continue-on-error: true
@@ -526,56 +518,6 @@ jobs:
           find "$OUT_PROD" -maxdepth 1 -type f \( -name '*.img' -o -name '*AERA*.zip' -o -name '*OrangeFox*.zip' -o -name '*PBRP*.zip' \) \
             -exec cp -v {} "$HOME/forge_release/" \;
 
-          if [ "$TARGET" = "vendorboot" ] && [ -f /tmp/forge_stock/vendor_boot.img ] && [ -f "$OUT_PROD/vendor_boot.img" ]; then
-            MAGISKBOOT=""
-            for mb in \
-              "$SRC_DIR/vendor/recovery/tools/magiskboot" \
-              "$SRC_DIR/vendor/recovery/prebuilt/x86_64/magiskboot"; do
-              [ -x "$mb" ] && { MAGISKBOOT="$mb"; break; }
-            done
-            if [ -n "$MAGISKBOOT" ]; then
-              echo "[forge] Creating safe stock-patched vendor_boot image (replacing ONLY recovery.cpio fragment)..."
-              mkdir -p /tmp/forge_repack/built /tmp/forge_repack/stock
-              (
-                cd /tmp/forge_repack/built
-                "$MAGISKBOOT" unpack -n "$OUT_PROD/vendor_boot.img" || true
-              )
-              BUILT_REC=""
-              for cand in \
-                /tmp/forge_repack/built/vendor_ramdisk/recovery.cpio \
-                /tmp/forge_repack/built/vendor_ramdisk/ramdisk.cpio \
-                /tmp/forge_repack/built/ramdisk.cpio; do
-                [ -f "$cand" ] && { BUILT_REC="$cand"; break; }
-              done
-              if [ -n "$BUILT_REC" ]; then
-                STOCK_VB_SZ="$(stat -c%s /tmp/forge_stock/vendor_boot.img)"
-                REC_CPIO_SZ="$(stat -c%s "$BUILT_REC")"
-                if [ "$STOCK_VB_SZ" -le 67108864 ] && [ "$REC_CPIO_SZ" -gt 51380224 ]; then
-                  echo "[forge] Losslessly slimming recovery fragment ($REC_CPIO_SZ bytes) for 64 MB vendor_boot v4 ABL cap..."
-                  if "$MAGISKBOOT" decompress "$BUILT_REC" /tmp/forge_repack/built/recovery_slim.cpio 2>/dev/null; then
-                    "$MAGISKBOOT" cpio /tmp/forge_repack/built/recovery_slim.cpio "rm twres/fonts/wqy-microhei.ttf" 2>/dev/null || true
-                    "$MAGISKBOOT" cpio /tmp/forge_repack/built/recovery_slim.cpio "rm -r system/etc/terminfo" 2>/dev/null || true
-                    "$MAGISKBOOT" compress=lz4_legacy /tmp/forge_repack/built/recovery_slim.cpio /tmp/forge_repack/built/recovery_slim.lz4 2>/dev/null || true
-                    if [ -s /tmp/forge_repack/built/recovery_slim.lz4 ]; then
-                      BUILT_REC="/tmp/forge_repack/built/recovery_slim.lz4"
-                      echo "[forge] Slimmed recovery fragment -> $(stat -c%s "$BUILT_REC") bytes (lz4_legacy)."
-                    fi
-                  fi
-                fi
-                (
-                  cd /tmp/forge_repack/stock
-                  cp -f /tmp/forge_stock/vendor_boot.img stock.img
-                  "$MAGISKBOOT" unpack -n stock.img
-                  if [ -f vendor_ramdisk/recovery.cpio ]; then
-                    cp -f "$BUILT_REC" vendor_ramdisk/recovery.cpio
-                    "$MAGISKBOOT" repack stock.img "$HOME/forge_release/vendor_boot_${FLAVOR}_stock_patched.img"
-                    cp -f "$BUILT_REC" "$HOME/forge_release/recovery_ramdisk_${FLAVOR}.cpio"
-                    echo "[forge] Built safe stock-patched vendor_boot_${FLAVOR}_stock_patched.img!"
-                  fi
-                ) || echo "::warning::Safe vendor_boot fragment repack skipped (non-fatal)."
-              fi
-            fi
-          fi
 
           cp -f "$SRC_DIR/${{ needs.generate-tree.outputs.device_path }}/FORGE_REPORT.md" "$HOME/forge_release/" 2>/dev/null || true
           ls -lh "$HOME/forge_release"
