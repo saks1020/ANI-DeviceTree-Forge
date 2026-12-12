@@ -505,7 +505,8 @@ jobs:
           elif [ "$FLAVOR" = "orangefox" ] && [ "$MANIFEST_BRANCH" = "14.1" ]; then
             lunch "${MAKEFILE_NAME}-ap2a-eng"
           else
-            lunch "${MAKEFILE_NAME}-eng"
+            # Android 14+ lunch requires product, release, and variant.
+            lunch "$MAKEFILE_NAME" "trunk_staging" "eng"
           fi
           if [ -n "$EXTRA_MKA_TARGETS" ]; then
             echo "[forge] Pre-building recovery helper targets: $EXTRA_MKA_TARGETS"
