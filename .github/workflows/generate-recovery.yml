@@ -545,6 +545,25 @@ jobs:
             [ "$ENABLE_FBE" = "true" ] && [ -f "$SRC_DIR/system/core/trusty/storage/proxy/Android.bp" ] && EXTRA_MKA_TARGETS="$EXTRA_MKA_TARGETS storageproxyd_recovery"
           fi
 
+          PROFILE_SRC="$(find "$SRC_DIR" -path '*/libprocessgroup/profiles/task_profiles.json' -type f 2>/dev/null | head -n1)"
+          if [ -z "$PROFILE_SRC" ]; then
+            PROFILE_SRC="$(find "$SRC_DIR" -name 'task_profiles*.json' -type f 2>/dev/null | head -n1)"
+          fi
+          if [ -z "$PROFILE_SRC" ]; then
+            PROFILE_SRC="$SRC_DIR/system/core/libprocessgroup/profiles/task_profiles.json"
+            mkdir -p "$(dirname "$PROFILE_SRC")"
+            cat > "$PROFILE_SRC" <<'EOF'
+          {
+            "Attributes": [],
+            "Profiles": [],
+            "AggregatedTimers": []
+          }
+          EOF
+            echo "[forge] Created fallback task_profiles.json for recovery build."
+          else
+            echo "[forge] Using task_profiles.json from $PROFILE_SRC"
+          fi
+
           set -e
           if [ "$FLAVOR" = "aera" ]; then
             lunch "${MAKEFILE_NAME}-bp2a-eng" || lunch "${MAKEFILE_NAME}-eng"
@@ -554,6 +573,10 @@ jobs:
             # Android 14+ lunch requires product, release, and variant.
             lunch "${MAKEFILE_NAME}-ap2a-eng"
           fi
+          OUT_PROD="$SRC_DIR/out/target/product/$CODENAME"
+          mkdir -p "$OUT_PROD/system/etc"
+          cp -f "$PROFILE_SRC" "$OUT_PROD/system/etc/task_profiles.json"
+          echo "[forge] Staged task_profiles.json for recovery ramdisk."
           if [ -n "$EXTRA_MKA_TARGETS" ]; then
             echo "[forge] Pre-building recovery helper targets: $EXTRA_MKA_TARGETS"
             mka $EXTRA_MKA_TARGETS -j$(nproc --all)
