@@ -561,8 +561,8 @@ endif
             encoding="utf-8",
         )
 
-    lunch_primary = f"twrp_{dev.codename}-ap2a-eng" if flavor == "orangefox" else f"twrp_{dev.codename}-eng"
-    lunch_choices = [lunch_primary, f"twrp_{dev.codename}-user", f"twrp_{dev.codename}-userdebug"]
+    lunch_primary = f"twrp_{dev.codename}-ap2a-eng" if flavor == "orangefox" else f"twrp_{dev.codename}-trunk_staging-eng"
+    lunch_choices = [lunch_primary, f"twrp_{dev.codename}-trunk_staging-user", f"twrp_{dev.codename}-trunk_staging-userdebug"]
     (dt_dir / "AndroidProducts.mk").write_text(
         "PRODUCT_MAKEFILES := \\\\n"
         f"    $(LOCAL_DIR)/twrp_{dev.codename}.mk\\n\\n"
@@ -2063,7 +2063,7 @@ def normalize_twrp_product_tree(dt_dir: Path, dev: DeviceIdentity) -> None:
         "COMMON_LUNCH_CHOICES := \\",
         f"    {product_name}-user \\",
         f"    {product_name}-userdebug \\",
-        f"    {product_name}-eng",
+        f"    {product_name}-trunk_staging-eng",
         "",
     ])
     (dt_dir / "AndroidProducts.mk").write_text(android_products, encoding="utf-8")
