@@ -9,17 +9,16 @@
 $(call inherit-product, $(SRC_TARGET_DIR)/product/core_64_bit.mk)
 $(call inherit-product, $(SRC_TARGET_DIR)/product/full_base_telephony.mk)
 
-# Inherit some common TWRP stuff.
+# Inherit some common Omni stuff.
 $(call inherit-product, vendor/twrp/config/common.mk)
 
-# Inherit from note_16 device
+# Inherit from Note_16 device
 $(call inherit-product, device/hotwav/note_16/device.mk)
-
 PRODUCT_DEVICE := note_16
 PRODUCT_NAME := twrp_note_16
 PRODUCT_BRAND := HOTWAV
 PRODUCT_MODEL := Note 16
-PRODUCT_MANUFACTURER := HOTWAV
+PRODUCT_MANUFACTURER := hotwav
 
 PRODUCT_GMS_CLIENTID_BASE := android-hongxiangyuan
 
