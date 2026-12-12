@@ -694,6 +694,22 @@ PRODUCT_MANUFACTURER := {dev.vendor}
         if clean_cmd:
             cmdline_block = f"BOARD_KERNEL_CMDLINE := {clean_cmd}\n"
 
+    # Preserve load offsets recorded in the stock vendor_boot header.
+    address_block = ""
+    if vboot_hdr:
+        address_lines = []
+        if vboot_hdr.ramdisk_addr:
+            address_lines.extend([
+                f"BOARD_RAMDISK_OFFSET := 0x{vboot_hdr.ramdisk_addr:08x}",
+                "BOARD_MKBOOTIMG_ARGS += --ramdisk_offset $(BOARD_RAMDISK_OFFSET)",
+            ])
+        if vboot_hdr.tags_addr:
+            address_lines.extend([
+                f"BOARD_KERNEL_TAGS_OFFSET := 0x{vboot_hdr.tags_addr:08x}",
+                "BOARD_MKBOOTIMG_ARGS += --tags_offset $(BOARD_KERNEL_TAGS_OFFSET)",
+            ])
+        address_block = "\\n".join(address_lines) + ("\\n" if address_lines else "")
+
     super_block = ""
     if layout.dynamic_partitions and layout.super_size > 0:
         lp_list = " ".join(layout.logical_partitions or ["system", "system_ext", "product", "vendor", "odm"])
@@ -737,7 +753,7 @@ TARGET_NO_BOOTLOADER := true
 BOARD_KERNEL_PAGESIZE := {pagesize}
 BOARD_BOOT_HEADER_VERSION := {hdr_ver}
 BOARD_MKBOOTIMG_ARGS += --header_version $(BOARD_BOOT_HEADER_VERSION)
-TARGET_NO_KERNEL := true
+{address_block}TARGET_NO_KERNEL := true
 {cmdline_block}{dtb_block}
 # Partitions
 BOARD_FLASH_BLOCK_SIZE := {flash_blk}
