@@ -154,7 +154,53 @@ jobs:
             rm -f "device/hotwav/note_16/vendorsetup.sh"
           fi
 
-      - name: Extract stock vendor_boot.img for safe ramdisk-only patching (if present)
+      - name: Preflight generated TWRP vendor_boot configuration
+        if: inputs.recovery_flavor == 'twrp' && steps.gen.outputs.build_target == 'vendorboot'
+        env:
+          DEVICE_PATH: ${{ steps.gen.outputs.device_path }}
+          MAKEFILE_NAME: ${{ steps.gen.outputs.makefile_name }}
+        run: |
+          python3 - <<'PY'
+          import os, re
+          from pathlib import Path
+
+          root = Path(os.environ["DEVICE_PATH"])
+          board = (root / "BoardConfig.mk").read_text(encoding="utf-8")
+          device = (root / "device.mk").read_text(encoding="utf-8")
+          products = (root / "AndroidProducts.mk").read_text(encoding="utf-8")
+          product = os.environ["MAKEFILE_NAME"]
+
+          required = [
+              "BOARD_INCLUDE_RECOVERY_RAMDISK_IN_VENDOR_BOOT := true",
+              "BOARD_MOVE_RECOVERY_RESOURCES_TO_VENDOR_BOOT := true",
+          ]
+          missing = [line for line in required if line not in board]
+          if missing:
+              raise SystemExit(f"[preflight] Missing vendor_boot flags: {missing}")
+          if "BOARD_USES_RECOVERY_AS_BOOT := true" in board:
+              raise SystemExit("[preflight] Invalid recovery-as-boot flag on vendor_boot target")
+          if "TARGET_PREBUILT_KERNEL" in board:
+              raise SystemExit("[preflight] vendor_boot build must not require a kernel prebuilt")
+          if "PRODUCT_BUILD_VENDOR_BOOT_IMAGE := true" not in device:
+              raise SystemExit("[preflight] device.mk does not enable vendor_boot image generation")
+          if f"$(LOCAL_DIR)/{product}.mk" not in products:
+              raise SystemExit("[preflight] AndroidProducts.mk does not reference the selected product")
+          if f"{product}-ap2a-eng" not in products:
+              raise SystemExit("[preflight] AndroidProducts.mk lacks the ap2a eng lunch target")
+
+          size = re.search(r"(?m)^BOARD_VENDOR_BOOTIMAGE_PARTITION_SIZE := (\d+)$", board)
+          if not size or int(size.group(1)) <= 0:
+              raise SystemExit("[preflight] Missing or invalid vendor_boot partition size")
+
+          for key in ("TARGET_PREBUILT_DTB", "TARGET_PREBUILT_KERNEL"):
+              match = re.search(rf"(?m)^{key} := \$\(DEVICE_PATH\)/([^\s]+)$", board)
+              if match and not (root / match.group(1)).is_file():
+                  raise SystemExit(f"[preflight] {key} points to missing file: {match.group(1)}")
+
+          print("[preflight] TWRP vendor_boot device tree checks passed.")
+          PY
+
+      - name: Extract original stock vendor_boot.img as a reference backup (if present)
         run: |
           mkdir -p /tmp/forge-dump/stock
           python3 - "${{ steps.fetch.outputs.dump_path }}" "/tmp/forge-dump/stock/vendor_boot.img" <<'PY'
@@ -193,7 +239,7 @@ jobs:
           path: /tmp/forge-dump/build_meta.json
           retention-days: 1
 
-      - name: Upload stock vendor_boot artifact for safe fragment patching
+      - name: Upload original stock vendor_boot reference artifact
         if: steps.gen.outputs.build_target == 'vendorboot'
         uses: actions/upload-artifact@v4
         with:
@@ -306,7 +352,7 @@ jobs:
             repo sync -c -j$(nproc --all) --force-sync --no-clone-bundle --no-tags --optimized-fetch
           elif [ "$FLAVOR" = "orangefox" ]; then
             BRANCH="${REQ_BRANCH}"
-            [ "$BRANCH" = "auto" ] && BRANCH="12.1"
+            [ "$BRANCH" = "auto" ] && BRANCH="14.1"
             SRC_DIR="$WORK/fox_${BRANCH}"
             git clone --depth=1 https://gitlab.com/OrangeFox/sync.git "$WORK/ofrp_sync"
             cd "$WORK/ofrp_sync"
@@ -320,7 +366,7 @@ jobs:
             repo sync -c -j$(nproc --all) --force-sync --no-clone-bundle --no-tags
           else
             BRANCH="${REQ_BRANCH}"
-            [ "$BRANCH" = "auto" ] && BRANCH="twrp-12.1"
+            [ "$BRANCH" = "auto" ] && BRANCH="twrp-14.1"
             SRC_DIR="$WORK/twrp"
             mkdir -p "$SRC_DIR" && cd "$SRC_DIR"
             repo init --depth=1 -u https://github.com/minimal-manifest-twrp/platform_manifest_twrp_aosp.git -b "$BRANCH"
@@ -337,84 +383,6 @@ jobs:
           name: recovery-device-tree-${{ needs.generate-tree.outputs.codename }}
           path: ${{ steps.sync.outputs.src_dir }}/${{ needs.generate-tree.outputs.device_path }}
 
-      - name: Force Product Name, Fix Paths & Rewrite device.mk
-        run: |
-          DT="${{ steps.sync.outputs.src_dir }}/${{ needs.generate-tree.outputs.device_path }}"
-          cd "$DT"
-          
-          # 1. حذف vendorsetup.sh لإجبار النظام على استخدام AndroidProducts.mk
-          rm -f vendorsetup.sh
-          
-          # 2. إعادة تسمية ملف المنتج (إذا كان موجوداً)
-          if [ -f "omni_Note_16.mk" ]; then
-            mv "omni_Note_16.mk" "twrp_note_16.mk"
-          fi
-          
-          # 3. تحديث AndroidProducts.mk ليشير إلى الاسم الصحيح
-          cat > AndroidProducts.mk <<'EOF'
-          PRODUCT_MAKEFILES := \
-              $(LOCAL_DIR)/twrp_note_16.mk
-          
-          COMMON_LUNCH_CHOICES := \
-              twrp_note_16-user \
-              twrp_note_16-userdebug \
-              twrp_note_16-eng
-          EOF
-          
-          # 4. إصلاح جميع المسارات الخاطئة (Note_16 إلى note_16) في كل الملفات
-          find . -type f -exec sed -i 's/device\/hotwav\/Note_16/device\/hotwav\/note_16/g' {} +
-          
-          # 5. إصلاح مسار omni إلى twrp في twrp_note_16.mk
-          sed -i 's|vendor/omni/config/common.mk|vendor/twrp/config/common.mk|g' twrp_note_16.mk
-          
-          # 6. إعادة كتابة device.mk بالكامل لضمان خلوه من الأخطاء
-          cat > device.mk <<'EOF'
-          #
-          # Copyright (C) 2026 The Android Open Source Project
-          #
-          # Licensed under the Apache License, Version 2.0 (the "License");
-          # you may not use this file except in compliance with the License.
-          # You may obtain a copy of the License at
-          #
-          #      http://www.apache.org/licenses/LICENSE-2.0
-          #
-          # Unless required by applicable law or agreed to in writing, software
-          # distributed under the License is distributed on an "AS IS" BASIS,
-          # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-          # See the License for the specific language governing permissions and
-          # limitations under the License.
-          #
-
-          LOCAL_PATH := device/hotwav/note_16
-
-          # Inherit from those products. Most specific first.
-          $(call inherit-product, $(SRC_TARGET_DIR)/product/core_64_bit.mk)
-          $(call inherit-product, $(SRC_TARGET_DIR)/product/full_base.mk)
-
-          # Product Specifics
-          PRODUCT_DEVICE := note_16
-          PRODUCT_NAME := twrp_note_16
-          PRODUCT_BRAND := HOTWAV
-          PRODUCT_MODEL := Note 16
-          PRODUCT_MANUFACTURER := HOTWAV
-
-          # Properties
-          TARGET_SUPPORTS_64_BIT_APPS := true
-          PRODUCT_USE_DYNAMIC_PARTITIONS := true
-          TARGET_IS_VAB := true
-          ENABLE_VIRTUAL_AB := true
-
-          # TWRP Specific
-          TW_INCLUDE_FASTBOOTD := true
-          TW_INCLUDE_CRYPTO := true
-          TW_INCLUDE_CRYPTO_FBE := true
-          TW_INCLUDE_FBE_METADATA_DECRYPT := true
-          TW_USE_FSCRYPT_POLICY := 2
-          PRODUCT_PACKAGES += fastbootd
-          EOF
-          
-          echo "Product name, paths, and device.mk fixed successfully."
-
       - name: Verify injected device tree layout
         run: |
           DT="${{ steps.sync.outputs.src_dir }}/${{ needs.generate-tree.outputs.device_path }}"
@@ -422,15 +390,7 @@ jobs:
           ls -la "$DT"
           test -f "$DT/BoardConfig.mk"
           test -f "$DT/AndroidProducts.mk"
-          test -f "$DT/twrp_note_16.mk" || echo "::warning::twrp_note_16.mk not found, check naming."
-
-      - name: Download stock vendor_boot.img for safe fragment repacking (if available)
-        if: needs.generate-tree.outputs.build_target == 'vendorboot'
-        continue-on-error: true
-        uses: actions/download-artifact@v4
-        with:
-          name: stock-vendor-boot-${{ needs.generate-tree.outputs.codename }}
-          path: /tmp/forge_stock
+          test -f "$DT/${{ needs.generate-tree.outputs.makefile_name }}.mk"
 
       - name: Restore ccache for faster C/C++ rebuilds
         if: inputs.use_ccache == true
@@ -455,6 +415,7 @@ jobs:
           TARGET_OVERRIDE: ${{ inputs.build_target_override }}
           AB_DEVICE: ${{ needs.generate-tree.outputs.ab_device }}
           VIRTUAL_AB: ${{ needs.generate-tree.outputs.virtual_ab }}
+          MANIFEST_BRANCH: ${{ steps.sync.outputs.branch }}
           MAINTAINER: ${{ inputs.maintainer }}
           ENABLE_CCACHE: ${{ inputs.use_ccache }}
           ENABLE_FBE: ${{ inputs.enable_fbe }}
@@ -587,8 +548,11 @@ jobs:
           set -e
           if [ "$FLAVOR" = "aera" ]; then
             lunch "${MAKEFILE_NAME}-bp2a-eng" || lunch "${MAKEFILE_NAME}-eng"
+          elif [ "$FLAVOR" = "orangefox" ] && [ "$MANIFEST_BRANCH" = "14.1" ]; then
+            lunch "${MAKEFILE_NAME}-ap2a-eng"
           else
-            lunch "${MAKEFILE_NAME}-eng"
+            # Android 14+ lunch requires product, release, and variant.
+            lunch "${MAKEFILE_NAME}-ap2a-eng"
           fi
           if [ -n "$EXTRA_MKA_TARGETS" ]; then
             echo "[forge] Pre-building recovery helper targets: $EXTRA_MKA_TARGETS"
@@ -601,56 +565,6 @@ jobs:
           find "$OUT_PROD" -maxdepth 1 -type f \( -name '*.img' -o -name '*AERA*.zip' -o -name '*OrangeFox*.zip' -o -name '*PBRP*.zip' \) \
             -exec cp -v {} "$HOME/forge_release/" \;
 
-          if [ "$TARGET" = "vendorboot" ] && [ -f /tmp/forge_stock/vendor_boot.img ] && [ -f "$OUT_PROD/vendor_boot.img" ]; then
-            MAGISKBOOT=""
-            for mb in \
-              "$SRC_DIR/vendor/recovery/tools/magiskboot" \
-              "$SRC_DIR/vendor/recovery/prebuilt/x86_64/magiskboot"; do
-              [ -x "$mb" ] && { MAGISKBOOT="$mb"; break; }
-            done
-            if [ -n "$MAGISKBOOT" ]; then
-              echo "[forge] Creating safe stock-patched vendor_boot image (replacing ONLY recovery.cpio fragment)..."
-              mkdir -p /tmp/forge_repack/built /tmp/forge_repack/stock
-              (
-                cd /tmp/forge_repack/built
-                "$MAGISKBOOT" unpack -n "$OUT_PROD/vendor_boot.img" || true
-              )
-              BUILT_REC=""
-              for cand in \
-                /tmp/forge_repack/built/vendor_ramdisk/recovery.cpio \
-                /tmp/forge_repack/built/vendor_ramdisk/ramdisk.cpio \
-                /tmp/forge_repack/built/ramdisk.cpio; do
-                [ -f "$cand" ] && { BUILT_REC="$cand"; break; }
-              done
-              if [ -n "$BUILT_REC" ]; then
-                STOCK_VB_SZ="$(stat -c%s /tmp/forge_stock/vendor_boot.img)"
-                REC_CPIO_SZ="$(stat -c%s "$BUILT_REC")"
-                if [ "$STOCK_VB_SZ" -le 67108864 ] && [ "$REC_CPIO_SZ" -gt 51380224 ]; then
-                  echo "[forge] Losslessly slimming recovery fragment ($REC_CPIO_SZ bytes) for 64 MB vendor_boot v4 ABL cap..."
-                  if "$MAGISKBOOT" decompress "$BUILT_REC" /tmp/forge_repack/built/recovery_slim.cpio 2>/dev/null; then
-                    "$MAGISKBOOT" cpio /tmp/forge_repack/built/recovery_slim.cpio "rm twres/fonts/wqy-microhei.ttf" 2>/dev/null || true
-                    "$MAGISKBOOT" cpio /tmp/forge_repack/built/recovery_slim.cpio "rm -r system/etc/terminfo" 2>/dev/null || true
-                    "$MAGISKBOOT" compress=lz4_legacy /tmp/forge_repack/built/recovery_slim.cpio /tmp/forge_repack/built/recovery_slim.lz4 2>/dev/null || true
-                    if [ -s /tmp/forge_repack/built/recovery_slim.lz4 ]; then
-                      BUILT_REC="/tmp/forge_repack/built/recovery_slim.lz4"
-                      echo "[forge] Slimmed recovery fragment -> $(stat -c%s "$BUILT_REC") bytes (lz4_legacy)."
-                    fi
-                  fi
-                fi
-                (
-                  cd /tmp/forge_repack/stock
-                  cp -f /tmp/forge_stock/vendor_boot.img stock.img
-                  "$MAGISKBOOT" unpack -n stock.img
-                  if [ -f vendor_ramdisk/recovery.cpio ]; then
-                    cp -f "$BUILT_REC" vendor_ramdisk/recovery.cpio
-                    "$MAGISKBOOT" repack stock.img "$HOME/forge_release/vendor_boot_${FLAVOR}_stock_patched.img"
-                    cp -f "$BUILT_REC" "$HOME/forge_release/recovery_ramdisk_${FLAVOR}.cpio"
-                    echo "[forge] Built safe stock-patched vendor_boot_${FLAVOR}_stock_patched.img!"
-                  fi
-                ) || echo "::warning::Safe vendor_boot fragment repack skipped (non-fatal)."
-              fi
-            fi
-          fi
 
           cp -f "$SRC_DIR/${{ needs.generate-tree.outputs.device_path }}/FORGE_REPORT.md" "$HOME/forge_release/" 2>/dev/null || true
           ls -lh "$HOME/forge_release"
@@ -709,8 +623,8 @@ jobs:
             - **Build Target:** `${{ steps.compile.outputs.target }}image`
             - **Bundled GKI `.ko` Modules:** `${{ needs.generate-tree.outputs.gki_modules_count }}`
 
-            > **SAFETY WARNING:** Always test temporarily via `fastboot boot` first before flashing to `recovery`, `boot`, or `vendor_boot`!
-            > Keep your stock partition backup from `/sdcard/ANI-DT-Forge/recovery_dump_${{ needs.generate-tree.outputs.codename }}.zip`.
+            > **SAFETY WARNING:** A `vendor_boot` image is not a standalone kernel boot image; do not assume `fastboot boot` can test it. Verify a device-specific test and restore procedure before any permanent write.
+            > Keep the original firmware dump and partition backups.
             >
             > **Target Scope:** Boot + Touch + ADB + OTG/SD + Flashing. FBE `/data` decryption is an optional manual post-bringup step.
         env:

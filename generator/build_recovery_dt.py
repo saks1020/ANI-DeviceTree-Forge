@@ -561,15 +561,14 @@ endif
             encoding="utf-8",
         )
 
+    lunch_primary = f"twrp_{dev.codename}-ap2a-eng"
+    lunch_choices = [lunch_primary, f"twrp_{dev.codename}-ap2a-user", f"twrp_{dev.codename}-ap2a-userdebug"]
     (dt_dir / "AndroidProducts.mk").write_text(
-        f"""PRODUCT_MAKEFILES := \\
-    $(LOCAL_DIR)/twrp_{dev.codename}.mk
-
-COMMON_LUNCH_CHOICES := \\
-    twrp_{dev.codename}-user \\
-    twrp_{dev.codename}-userdebug \\
-    twrp_{dev.codename}-eng
-""",
+        "PRODUCT_MAKEFILES := \\\n"
+        f"    $(LOCAL_DIR)/twrp_{dev.codename}.mk\n\n"
+        "COMMON_LUNCH_CHOICES := \\\n"
+        + " \\\n".join(f"    {choice}" for choice in lunch_choices)
+        + "\n",
         encoding="utf-8",
     )
 
@@ -693,6 +692,22 @@ PRODUCT_MANUFACTURER := {dev.vendor}
         if clean_cmd:
             cmdline_block = f"BOARD_KERNEL_CMDLINE := {clean_cmd}\n"
 
+    # Preserve load offsets recorded in the stock vendor_boot header.
+    address_block = ""
+    if vboot_hdr:
+        address_lines = []
+        if vboot_hdr.ramdisk_addr:
+            address_lines.extend([
+                f"BOARD_RAMDISK_OFFSET := 0x{vboot_hdr.ramdisk_addr:08x}",
+                "BOARD_MKBOOTIMG_ARGS += --ramdisk_offset $(BOARD_RAMDISK_OFFSET)",
+            ])
+        if vboot_hdr.tags_addr:
+            address_lines.extend([
+                f"BOARD_KERNEL_TAGS_OFFSET := 0x{vboot_hdr.tags_addr:08x}",
+                "BOARD_MKBOOTIMG_ARGS += --tags_offset $(BOARD_KERNEL_TAGS_OFFSET)",
+            ])
+        address_block = "\n".join(address_lines) + ("\n" if address_lines else "")
+
     super_block = ""
     if layout.dynamic_partitions and layout.super_size > 0:
         lp_list = " ".join(layout.logical_partitions or ["system", "system_ext", "product", "vendor", "odm"])
@@ -736,7 +751,7 @@ TARGET_NO_BOOTLOADER := true
 BOARD_KERNEL_PAGESIZE := {pagesize}
 BOARD_BOOT_HEADER_VERSION := {hdr_ver}
 BOARD_MKBOOTIMG_ARGS += --header_version $(BOARD_BOOT_HEADER_VERSION)
-TARGET_NO_KERNEL := true
+{address_block}TARGET_NO_KERNEL := true
 {cmdline_block}{dtb_block}
 # Partitions
 BOARD_FLASH_BLOCK_SIZE := {flash_blk}
@@ -2012,6 +2027,67 @@ PRODUCT_NAME := pb_{dev.codename}
     return len(ordered_names), ordered_names
 
 
+def normalize_twrp_product_tree(dt_dir: Path, dev: DeviceIdentity) -> None:
+    """Normalize twrpdtgen's legacy omni_<Device> product into a TWRP product."""
+    product_name = f"twrp_{dev.codename}"
+    target_mk = dt_dir / f"{product_name}.mk"
+
+    if not target_mk.is_file():
+        candidates = sorted(
+            p for p in dt_dir.glob("*.mk")
+            if p.name.lower().startswith(("omni_", "twrp_"))
+        )
+        if candidates:
+            candidates[0].rename(target_mk)
+
+    if not target_mk.is_file():
+        raise FileNotFoundError(
+            f"twrpdtgen did not produce a product makefile; expected {target_mk}"
+        )
+
+    mk_text = target_mk.read_text(encoding="utf-8", errors="replace")
+    mk_text = re.sub(r"(?m)^\s*PRODUCT_DEVICE\s*:=.*$", f"PRODUCT_DEVICE := {dev.codename}", mk_text)
+    mk_text = re.sub(r"(?m)^\s*PRODUCT_NAME\s*:=.*$", f"PRODUCT_NAME := {product_name}", mk_text)
+    mk_text = mk_text.replace("vendor/omni/config/common.mk", "vendor/twrp/config/common.mk")
+    mk_text = re.sub(
+        r"device/" + re.escape(dev.vendor) + r"/[^/\s)]+",
+        f"device/{dev.vendor}/{dev.codename}",
+        mk_text,
+    )
+    target_mk.write_text(mk_text, encoding="utf-8")
+
+    android_products = "\n".join([
+        "PRODUCT_MAKEFILES := \\",
+        f"    $(LOCAL_DIR)/{product_name}.mk",
+        "",
+        "COMMON_LUNCH_CHOICES := \\",
+        f"    {product_name}-ap2a-user \\",
+        f"    {product_name}-ap2a-userdebug \\",
+        f"    {product_name}-ap2a-eng",
+        "",
+    ])
+    (dt_dir / "AndroidProducts.mk").write_text(android_products, encoding="utf-8")
+
+    # Normalize stale display-name device paths in text build metadata.
+    for path in dt_dir.rglob("*"):
+        if not path.is_file() or path in {target_mk, dt_dir / "AndroidProducts.mk"}:
+            continue
+        if path.suffix not in {".mk", ".bp", ".sh", ".rc", ".xml", ".fstab"}:
+            continue
+        try:
+            content = path.read_text(encoding="utf-8")
+        except (UnicodeDecodeError, OSError):
+            continue
+        normalized = re.sub(
+            r"device/" + re.escape(dev.vendor) + r"/[^/\s)]+",
+            f"device/{dev.vendor}/{dev.codename}",
+            content,
+        )
+        normalized = normalized.replace("vendor/omni/config/common.mk", "vendor/twrp/config/common.mk")
+        if normalized != content:
+            path.write_text(normalized, encoding="utf-8")
+
+
 def detect_makefile_name(dt_dir: Path, dev: DeviceIdentity, flavor: str) -> str:
     if flavor == "pbrp" and (dt_dir / f"pb_{dev.codename}.mk").is_file():
         return f"pb_{dev.codename}"
@@ -2055,14 +2131,9 @@ def write_forge_report(
 
 ## Safety & Testing Instructions
 
-> **ALWAYS test with `fastboot boot` before permanently flashing!**
+> **Do not assume `fastboot boot` is valid for every build target.** A `vendor_boot` image normally carries the recovery ramdisk and DTB, not the kernel, so it is not a standalone boot image. Confirm a device-specific test and restore procedure before any permanent write.
 
-```bash
-# 1. Boot temporarily without modifying any partition (safe!)
-fastboot boot {build_target}.img
-```
-
-- **Target Scope:** Boot + Touch + ADB + USB-OTG/SD + Flashing.
+- **Intended Target Scope (not hardware-verified):** Boot + Touch + ADB + USB-OTG/SD + Flashing.
 - **FBE `/data` Decryption:** Stock `fileencryption=` flags were preserved as comments inside `recovery/root/system/etc/recovery.fstab`. Adding full Android 13–16+ Keymint/Gatekeeper FBE decryption requires matching vendor crypto HAL blobs and is intentionally left as an optional manual post-bringup step so the recovery boots reliably first.
 - **GKI `vendor_boot` Caution:** On Android 12–16+ devices where recovery lives inside `vendor_boot`, **never** flash an untested image directly over `vendor_boot_a`/`vendor_boot_b` without keeping a backup of your stock `vendor_boot.img` (already saved inside your ANI dump!).
 
@@ -2118,10 +2189,21 @@ def main() -> None:
         )
 
         used_twrpdtgen = False
-        if primary_img is not None and not args.skip_twrpdtgen and not split_vboot_v4:
+        # TWRP vendor_boot targets need the native header-aware skeleton:
+        # twrpdtgen's legacy tree can leave stale recovery-as-boot flags and missing
+        # kernel/DTB prebuilts, which are invalid for a vendor_boot-only image build.
+        use_twrpdtgen = (
+            primary_img is not None
+            and not args.skip_twrpdtgen
+            and not split_vboot_v4
+            and not (args.recovery_flavor == "twrp" and build_target == "vendorboot")
+        )
+        if use_twrpdtgen:
             gen_dir = run_twrpdtgen(primary_img, tmp_path / "twrpdtgen_out")
             if gen_dir is not None and gen_dir.is_dir():
                 shutil.copytree(gen_dir, dt_dir, dirs_exist_ok=True)
+                if args.recovery_flavor == "twrp":
+                    normalize_twrp_product_tree(dt_dir, dev)
                 used_twrpdtgen = True
 
         if not used_twrpdtgen:

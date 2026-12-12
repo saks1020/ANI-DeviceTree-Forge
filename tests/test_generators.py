@@ -20,12 +20,14 @@ import tempfile
 import unittest
 import zipfile
 from pathlib import Path
+from types import SimpleNamespace
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 GEN_DIR = REPO_ROOT / "generator"
 sys.path.insert(0, str(GEN_DIR))
 
 from common import extract_dump_archive  # noqa: E402
+from build_recovery_dt import normalize_twrp_product_tree  # noqa: E402
 
 
 def _create_synthetic_recovery_zip(dest_zip: Path) -> None:
@@ -231,6 +233,35 @@ def _create_synthetic_rom_tgz(dest_tgz: Path) -> None:
 
 
 class TestForgeGenerators(unittest.TestCase):
+    def test_normalize_legacy_twrpdtgen_omni_product(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            dt = Path(tmp) / "device" / "hotwav" / "note_16"
+            dt.mkdir(parents=True)
+            (dt / "omni_Note_16.mk").write_text(
+                "PRODUCT_DEVICE := Note_16\n"
+                "PRODUCT_NAME := omni_Note_16\n"
+                "$(call inherit-product, vendor/omni/config/common.mk)\n"
+                "$(call inherit-product, device/hotwav/Note_16/device.mk)\n",
+                encoding="utf-8",
+            )
+            (dt / "AndroidProducts.mk").write_text(
+                "PRODUCT_MAKEFILES := $(LOCAL_DIR)/omni_Note_16.mk\n",
+                encoding="utf-8",
+            )
+            normalize_twrp_product_tree(
+                dt, SimpleNamespace(vendor="hotwav", codename="note_16")
+            )
+            product = (dt / "twrp_note_16.mk").read_text(encoding="utf-8")
+            products = (dt / "AndroidProducts.mk").read_text(encoding="utf-8")
+            self.assertFalse((dt / "omni_Note_16.mk").exists())
+            self.assertIn("PRODUCT_DEVICE := note_16", product)
+            self.assertIn("PRODUCT_NAME := twrp_note_16", product)
+            self.assertIn("vendor/twrp/config/common.mk", product)
+            self.assertIn("device/hotwav/note_16/device.mk", product)
+            self.assertIn("$(LOCAL_DIR)/twrp_note_16.mk", products)
+            self.assertIn("twrp_note_16-ap2a-eng", products)
+            self.assertNotIn("omni_Note_16", products)
+
     def test_mode1_recovery_orangefox_and_topological_ko(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)
@@ -271,6 +302,8 @@ class TestForgeGenerators(unittest.TestCase):
             self.assertTrue((dt / "BoardConfig.mk").is_file())
             self.assertTrue((dt / "vendorsetup.sh").is_file())
             self.assertTrue((dt / "FORGE_REPORT.md").is_file())
+            lunch_choices = (dt / "AndroidProducts.mk").read_text(encoding="utf-8")
+            self.assertIn("twrp_aurora-ap2a-eng", lunch_choices)
 
             # Verify topological dependency order: bus_core -> disp_panel -> goodix_ts
             load_order = (
@@ -302,6 +335,61 @@ class TestForgeGenerators(unittest.TestCase):
             self.assertIn("TARGET_SCREEN_HEIGHT := 3200", bc)
             self.assertIn("OF_MAINTAINER := ForgeTester", bc)
             self.assertIn("TW_BRIGHTNESS_PATH :=", bc)
+
+            # vendor_boot must receive a recovery ramdisk, not recovery-as-boot flags.
+            self.assertIn("BOARD_INCLUDE_RECOVERY_RAMDISK_IN_VENDOR_BOOT := true", bc)
+            self.assertIn("BOARD_MOVE_RECOVERY_RESOURCES_TO_VENDOR_BOOT := true", bc)
+            self.assertIn("BOARD_VENDOR_BOOTIMAGE_PARTITION_SIZE := 100663296", bc)
+            self.assertNotIn("BOARD_USES_RECOVERY_AS_BOOT := true", bc)
+            self.assertNotIn("TARGET_PREBUILT_KERNEL :=", bc)
+
+            # The fallback AndroidProducts.mk must contain real lines, not literal \\n text.
+            product_lines = lunch_choices.splitlines()
+            self.assertEqual(product_lines[0], "PRODUCT_MAKEFILES := \\")
+            self.assertEqual(product_lines[1], "    $(LOCAL_DIR)/twrp_aurora.mk")
+            self.assertEqual(product_lines[3], "COMMON_LUNCH_CHOICES := \\")
+
+    def test_mode1_twrp_vendorboot_uses_native_tree(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            dump_zip = tmp_path / "recovery_dump_aurora.zip"
+            _create_synthetic_recovery_zip(dump_zip)
+            out_repo = tmp_path / "repo"
+            meta_json = tmp_path / "build_meta.json"
+            res = subprocess.run(
+                [
+                    sys.executable,
+                    str(GEN_DIR / "build_recovery_dt.py"),
+                    "--dump",
+                    str(dump_zip),
+                    "--output-dir",
+                    str(out_repo),
+                    "--recovery-flavor",
+                    "twrp",
+                    "--meta-out",
+                    str(meta_json),
+                ],
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            self.assertIn("Recovery device tree ready", res.stdout)
+            self.assertIn("fallback skeleton", res.stdout.lower())
+
+            dt = out_repo / "device" / "xiaomi" / "aurora"
+            bc = (dt / "BoardConfig.mk").read_text(encoding="utf-8")
+            self.assertIn("BOARD_INCLUDE_RECOVERY_RAMDISK_IN_VENDOR_BOOT := true", bc)
+            self.assertIn("BOARD_MOVE_RECOVERY_RESOURCES_TO_VENDOR_BOOT := true", bc)
+            self.assertNotIn("BOARD_USES_RECOVERY_AS_BOOT := true", bc)
+            self.assertNotIn("TARGET_PREBUILT_KERNEL :=", bc)
+            self.assertFalse((dt / "prebuilt" / "kernel").exists())
+
+            products = (dt / "AndroidProducts.mk").read_text(encoding="utf-8")
+            product_lines = products.splitlines()
+            self.assertEqual(product_lines[0], "PRODUCT_MAKEFILES := \\")
+            self.assertEqual(product_lines[1], "    $(LOCAL_DIR)/twrp_aurora.mk")
+            self.assertEqual(product_lines[3], "COMMON_LUNCH_CHOICES := \\")
+            self.assertIn("twrp_aurora-ap2a-eng", products)
 
     def test_mode2_rom_bringup_from_targz(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -567,6 +655,8 @@ class TestForgeGenerators(unittest.TestCase):
             bc = (dt / "BoardConfig.mk").read_text(encoding="utf-8")
             self.assertIn("BOARD_KERNEL_PAGESIZE := 2048", bc)
             self.assertIn("BOARD_BOOT_HEADER_VERSION := 4", bc)
+            self.assertIn("BOARD_RAMDISK_OFFSET := 0x11000000", bc)
+            self.assertIn("BOARD_KERNEL_TAGS_OFFSET := 0x10000100", bc)
             self.assertIn("BUILD_BROKEN_PLUGIN_VALIDATION :=", bc)
             self.assertIn("TARGET_RECOVERY_PIXEL_FORMAT := RGBX_8888", bc)
             self.assertIn("TW_SUPPORT_INPUT_FF_HAPTICS := true", bc)

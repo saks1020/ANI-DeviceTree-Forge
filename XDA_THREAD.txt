@@ -55,7 +55,7 @@ Flash [B]one single read-only ZIP[/B] ([ICODE]ANI-DT-Forge.zip[/ICODE]) directly
 
 [SIZE=5][B][COLOR=#DC2626]Important Safety Warnings[/COLOR][/B][/SIZE]
 [LIST]
-[*][B][COLOR=#DC2626]ALWAYS test with [ICODE]fastboot boot[/ICODE] before flashing![/COLOR][/B] Run [ICODE]fastboot boot recovery.img[/ICODE] (or [ICODE]vendor_boot.img[/ICODE] / [ICODE]boot.img[/ICODE]) first to verify display, touch, and ADB without risking your partitions.
+[*][B][COLOR=#DC2626]Testing depends on the image type and device layout.[/COLOR][/B] A [ICODE]vendor_boot.img[/ICODE] normally contains the recovery ramdisk and DTB but not the kernel, so it is not a standalone [ICODE]fastboot boot[/ICODE] image. Verify a device-specific test and restore procedure before any permanent write.
 [*][B][COLOR=#E67E22]Android 12–16+ [ICODE]vendor_boot[/ICODE] Devices:[/COLOR][/B] Never flash an untested [ICODE]vendor_boot.img[/ICODE] without keeping your stock [ICODE]vendor_boot.img[/ICODE] backup (already safely archived inside [ICODE]recovery_dump_<codename>.zip[/ICODE]!) ready on your PC.
 [*][B][COLOR=#E67E22]Local Vendor Blobs:[/COLOR][/B] Never upload [ICODE]local_blobs_<codename>.tar[/ICODE] to GitHub — keep it on your local Linux build machine and pass it to [ICODE]./extract-files.py[/ICODE].
 [/LIST]

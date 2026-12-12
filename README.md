@@ -57,7 +57,7 @@ flowchart LR
   * Runs `twrpdtgen` (with a built-in fallback skeleton generator for newer Android 15/16+ `vendor_boot` v4 images).
   * **Live `fstab` Patcher:** Translates real live `/vendor/etc/fstab.*` into `recovery/root/system/etc/recovery.fstab` and `twrp.flags` (including USB-OTG & MicroSD mounts, stripping AVB flags that block mounting, and preserving stock FBE flags as comments).
   * **Topological GKI `.ko` Injector:** Copies `.ko` modules into `recovery/root/vendor/lib/modules/`, generates a dependency-ordered `modules.load.recovery` + `init.recovery.forge_modules.rc`, and wires `TW_LOAD_VENDOR_MODULES`.
-  * Commits `device/<vendor>/<codename>` into your fork and compiles **TWRP**, **OrangeFox**, **PBRP**, or **AERA Recovery (`aera-16.0` / Android 16 `bp2a`)** on a cleaned Ubuntu 22.04 GitHub Runner with 12 GB swap and persistent **4 GB Zstd `ccache`** (auto-saved even on interrupted builds for ~3–4× faster rebuilds!), publishing the built `.img`/`.zip` (plus a safe stock-patched `vendor_boot_<flavor>_stock_patched.img` for `vendor_boot` v4 devices!) as a GitHub Release.
+  * Commits `device/<vendor>/<codename>` into your fork and compiles **TWRP**, **OrangeFox**, **PBRP**, or **AERA Recovery (`aera-16.0` / Android 16 `bp2a`)** on a cleaned Ubuntu 22.04 GitHub Runner with 12 GB swap and persistent **4 GB Zstd `ccache`** (auto-saved even on interrupted builds for ~3–4× faster rebuilds!), publishing the generated recovery build artifacts and `FORGE_REPORT.md` as a GitHub Release. For `vendor_boot` v4 devices, the generated image is an experimental build artifact only; the workflow does not rewrite or label a stock `vendor_boot` image as safe.
   * **Upstream-Ready Publishing (`publish-verified-tree.yml`):** Once you verify Boot, Touch, ADB & Flashing on real hardware, trigger **`Publish Verified Device Tree`** to automatically package/push a clean, convention-compliant standalone device-tree repo (e.g. `android_device_<vendor>_<codename>-AERA`) with `README.md`, `VERIFICATION.md`, and a copy-paste upstream submission template for AERA-Recovery / TeamWin / OrangeFox / PBRP!
 * **Realistic First-Boot Goal:** **Boot + Touch + ADB + OTG/SD + Flashing.** Full Android 13–16+ FBE `/data` decryption depends on device-specific Keymint/Gatekeeper vendor HAL blobs and is intentionally documented as an optional manual post-bringup step.
 
@@ -105,11 +105,8 @@ flowchart LR
 ## Critical Safety Notices
 
 > [!CAUTION]
-> **1. ALWAYS test custom recoveries with `fastboot boot` before flashing!**
-> ```bash
-> fastboot boot recovery.img   # or: fastboot boot vendor_boot.img / boot.img
-> ```
-> Never permanently flash an untested image over `recovery`, `boot`, or `vendor_boot` without first verifying boot, display, touch, and ADB via `fastboot boot` (or having an unbrick / stock firmware recovery path ready).
+> **1. Testing depends on the image type and device layout.**
+> `fastboot boot` is not a generic test for every recovery artifact. In particular, a `vendor_boot` image normally contains the recovery ramdisk and DTB but not the kernel, so it is not a standalone boot image. Do not assume `fastboot boot vendor_boot.img` is supported. For this device, a device-specific test and restore procedure must be verified before any permanent write.
 
 > [!WARNING]
 > **2. Android 12–16+ `vendor_boot` Devices:**
