@@ -708,7 +708,7 @@ PRODUCT_MANUFACTURER := {dev.vendor}
                 f"BOARD_KERNEL_TAGS_OFFSET := 0x{vboot_hdr.tags_addr:08x}",
                 "BOARD_MKBOOTIMG_ARGS += --tags_offset $(BOARD_KERNEL_TAGS_OFFSET)",
             ])
-        address_block = "\\n".join(address_lines) + ("\\n" if address_lines else "")
+        address_block = "\n".join(address_lines) + ("\n" if address_lines else "")
 
     super_block = ""
     if layout.dynamic_partitions and layout.super_size > 0:
