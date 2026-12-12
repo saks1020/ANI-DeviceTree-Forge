@@ -157,8 +157,8 @@ jobs:
       - name: Preflight generated TWRP vendor_boot configuration
         if: inputs.recovery_flavor == 'twrp' && steps.gen.outputs.build_target == 'vendorboot'
         env:
-          DEVICE_PATH: \${{ steps.gen.outputs.device_path }}
-          MAKEFILE_NAME: \${{ steps.gen.outputs.makefile_name }}
+          DEVICE_PATH: ${{ steps.gen.outputs.device_path }}
+          MAKEFILE_NAME: ${{ steps.gen.outputs.makefile_name }}
         run: |
           python3 - <<'PY'
           import os, re
