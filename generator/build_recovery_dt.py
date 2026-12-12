@@ -2072,14 +2072,9 @@ def write_forge_report(
 
 ## Safety & Testing Instructions
 
-> **ALWAYS test with `fastboot boot` before permanently flashing!**
+> **Do not assume `fastboot boot` is valid for every build target.** A `vendor_boot` image normally carries the recovery ramdisk and DTB, not the kernel, so it is not a standalone boot image. Confirm a device-specific test and restore procedure before any permanent write.
 
-```bash
-# 1. Boot temporarily without modifying any partition (safe!)
-fastboot boot {build_target}.img
-```
-
-- **Target Scope:** Boot + Touch + ADB + USB-OTG/SD + Flashing.
+- **Intended Target Scope (not hardware-verified):** Boot + Touch + ADB + USB-OTG/SD + Flashing.
 - **FBE `/data` Decryption:** Stock `fileencryption=` flags were preserved as comments inside `recovery/root/system/etc/recovery.fstab`. Adding full Android 13–16+ Keymint/Gatekeeper FBE decryption requires matching vendor crypto HAL blobs and is intentionally left as an optional manual post-bringup step so the recovery boots reliably first.
 - **GKI `vendor_boot` Caution:** On Android 12–16+ devices where recovery lives inside `vendor_boot`, **never** flash an untested image directly over `vendor_boot_a`/`vendor_boot_b` without keeping a backup of your stock `vendor_boot.img` (already saved inside your ANI dump!).
 
