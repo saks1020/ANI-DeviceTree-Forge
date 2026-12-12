@@ -15,7 +15,7 @@ on:
         description: 'Target Custom Recovery flavor'
         required: true
         type: choice
-        default: 'orangefox'
+        default: 'twrp'
         options:
           - twrp
           - orangefox
@@ -320,7 +320,7 @@ jobs:
             repo sync -c -j$(nproc --all) --force-sync --no-clone-bundle --no-tags
           else
             BRANCH="${REQ_BRANCH}"
-            [ "$BRANCH" = "auto" ] && BRANCH="twrp-12.1"
+            [ "$BRANCH" = "auto" ] && BRANCH="twrp-14.1"
             SRC_DIR="$WORK/twrp"
             mkdir -p "$SRC_DIR" && cd "$SRC_DIR"
             repo init --depth=1 -u https://github.com/minimal-manifest-twrp/platform_manifest_twrp_aosp.git -b "$BRANCH"
@@ -344,7 +344,7 @@ jobs:
           ls -la "$DT"
           test -f "$DT/BoardConfig.mk"
           test -f "$DT/AndroidProducts.mk"
-          test -f "$DT/twrp_note_16.mk" || echo "::warning::twrp_note_16.mk not found, check naming."
+          test -f "$DT/${{ needs.generate-tree.outputs.makefile_name }}.mk"
 
       - name: Restore ccache for faster C/C++ rebuilds
         if: inputs.use_ccache == true
