@@ -10,7 +10,7 @@
 | **Recovery Flavor** | `twrp` (`twrp_note_16`) |
 | **Build Target** | `vendorbootimage` |
 | **Display** | `720x1640` (`portrait_hdpi`) |
-| **Generator Engine** | `twrpdtgen + ANI Live Patcher` |
+| **Generator Engine** | `ANI Built-in Skeleton + Live Patcher` |
 | **Bundled GKI `.ko` Modules** | `117` |
 
 ## Safety & Testing Instructions
