@@ -154,7 +154,7 @@ jobs:
             rm -f "device/hotwav/note_16/vendorsetup.sh"
           fi
 
-      - name: Extract stock vendor_boot.img for safe ramdisk-only patching (if present)
+      - name: Extract original stock vendor_boot.img as a reference backup (if present)
         run: |
           mkdir -p /tmp/forge-dump/stock
           python3 - "${{ steps.fetch.outputs.dump_path }}" "/tmp/forge-dump/stock/vendor_boot.img" <<'PY'
@@ -193,7 +193,7 @@ jobs:
           path: /tmp/forge-dump/build_meta.json
           retention-days: 1
 
-      - name: Upload stock vendor_boot artifact for safe fragment patching
+      - name: Upload original stock vendor_boot reference artifact
         if: steps.gen.outputs.build_target == 'vendorboot'
         uses: actions/upload-artifact@v4
         with:
@@ -576,8 +576,8 @@ jobs:
             - **Build Target:** `${{ steps.compile.outputs.target }}image`
             - **Bundled GKI `.ko` Modules:** `${{ needs.generate-tree.outputs.gki_modules_count }}`
 
-            > **SAFETY WARNING:** Always test temporarily via `fastboot boot` first before flashing to `recovery`, `boot`, or `vendor_boot`!
-            > Keep your stock partition backup from `/sdcard/ANI-DT-Forge/recovery_dump_${{ needs.generate-tree.outputs.codename }}.zip`.
+            > **SAFETY WARNING:** A `vendor_boot` image is not a standalone kernel boot image; do not assume `fastboot boot` can test it. Verify a device-specific test and restore procedure before any permanent write.
+            > Keep the original firmware dump and partition backups.
             >
             > **Target Scope:** Boot + Touch + ADB + OTG/SD + Flashing. FBE `/data` decryption is an optional manual post-bringup step.
         env:
