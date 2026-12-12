@@ -561,16 +561,14 @@ endif
             encoding="utf-8",
         )
 
+    lunch_primary = f"twrp_{dev.codename}-ap2a-eng" if flavor == "orangefox" else f"twrp_{dev.codename}-eng"
+    lunch_choices = [lunch_primary, f"twrp_{dev.codename}-user", f"twrp_{dev.codename}-userdebug"]
     (dt_dir / "AndroidProducts.mk").write_text(
-        f"""PRODUCT_MAKEFILES := \\
-    $(LOCAL_DIR)/twrp_{dev.codename}.mk
-
-COMMON_LUNCH_CHOICES := \\
-    twrp_{dev.codename}-eng \\
-    twrp_{dev.codename}-user \\
-    twrp_{dev.codename}-userdebug \\
-    twrp_{dev.codename}-eng
-""",
+        "PRODUCT_MAKEFILES := \\\\n"
+        f"    $(LOCAL_DIR)/twrp_{dev.codename}.mk\\n\\n"
+        "COMMON_LUNCH_CHOICES := \\\\n"
+        + " \\\\n".join(f"    {choice}" for choice in lunch_choices)
+        + "\\n",
         encoding="utf-8",
     )
 
