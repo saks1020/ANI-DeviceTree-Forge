@@ -15,12 +15,7 @@
 
 ## Safety & Testing Instructions
 
-> **ALWAYS test with `fastboot boot` before permanently flashing!**
-
-```bash
-# 1. Boot temporarily without modifying any partition (safe!)
-fastboot boot vendorboot.img
-```
+> **This build targets `vendor_boot`.** A `vendor_boot` image normally contains the recovery ramdisk and DTB, not the kernel, so it is not a standalone `fastboot boot` image. Do not treat `fastboot boot vendorboot.img` as a valid test. A device-specific test and restore procedure must be verified before any permanent write.
 
 - **Target Scope:** Boot + Touch + ADB + USB-OTG/SD + Flashing.
 - **FBE `/data` Decryption:** Stock `fileencryption=` flags were preserved as comments inside `recovery/root/system/etc/recovery.fstab`. Adding full Android 13–16+ Keymint/Gatekeeper FBE decryption requires matching vendor crypto HAL blobs and is intentionally left as an optional manual post-bringup step so the recovery boots reliably first.
