@@ -19,14 +19,14 @@ on:
         description: 'Target Custom Recovery project'
         required: true
         type: choice
-        default: 'aera'
+        default: 'twrp'
         options:
           - aera
           - twrp
           - orangefox
           - pbrp
       target_branch:
-        description: 'Target branch name ("auto" picks aera-16.0 / twrp-12.1 / fox_14.1 / android-12.1)'
+        description: 'Target branch name ("auto" picks aera-16.0 / twrp-14.1 / fox_14.1 / android-12.1)'
         required: false
         default: 'auto'
       maintainer:
@@ -165,7 +165,7 @@ jobs:
               LUNCH_CMD="lunch pb_${CODENAME}-eng"
               ;;
             *)
-              DEFAULT_BRANCH="twrp-12.1"
+              DEFAULT_BRANCH="twrp-14.1"
               DEFAULT_REPO="${OWNER}/android_device_${VENDOR}_${CODENAME}"
               UPSTREAM_ORG="https://github.com/TeamWin"
               UPSTREAM_NAME="TeamWin Recovery Project (TWRP)"
