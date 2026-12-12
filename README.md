@@ -105,11 +105,8 @@ flowchart LR
 ## Critical Safety Notices
 
 > [!CAUTION]
-> **1. ALWAYS test custom recoveries with `fastboot boot` before flashing!**
-> ```bash
-> fastboot boot recovery.img   # or: fastboot boot vendor_boot.img / boot.img
-> ```
-> Never permanently flash an untested image over `recovery`, `boot`, or `vendor_boot` without first verifying boot, display, touch, and ADB via `fastboot boot` (or having an unbrick / stock firmware recovery path ready).
+> **1. Testing depends on the image type and device layout.**
+> `fastboot boot` is not a generic test for every recovery artifact. In particular, a `vendor_boot` image normally contains the recovery ramdisk and DTB but not the kernel, so it is not a standalone boot image. Do not assume `fastboot boot vendor_boot.img` is supported. For this device, a device-specific test and restore procedure must be verified before any permanent write.
 
 > [!WARNING]
 > **2. Android 12–16+ `vendor_boot` Devices:**
