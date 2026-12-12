@@ -566,7 +566,7 @@ endif
     $(LOCAL_DIR)/twrp_{dev.codename}.mk
 
 COMMON_LUNCH_CHOICES := \\
-    twrp_{dev.codename}-ap2a-eng \\
+    twrp_{dev.codename}-eng \\
     twrp_{dev.codename}-user \\
     twrp_{dev.codename}-userdebug \\
     twrp_{dev.codename}-eng
@@ -2029,6 +2029,67 @@ PRODUCT_NAME := pb_{dev.codename}
     return len(ordered_names), ordered_names
 
 
+def normalize_twrp_product_tree(dt_dir: Path, dev: DeviceIdentity) -> None:
+    """Normalize twrpdtgen's legacy omni_<Device> product into a TWRP product."""
+    product_name = f"twrp_{dev.codename}"
+    target_mk = dt_dir / f"{product_name}.mk"
+
+    if not target_mk.is_file():
+        candidates = sorted(
+            p for p in dt_dir.glob("*.mk")
+            if p.name.lower().startswith(("omni_", "twrp_"))
+        )
+        if candidates:
+            candidates[0].rename(target_mk)
+
+    if not target_mk.is_file():
+        raise FileNotFoundError(
+            f"twrpdtgen did not produce a product makefile; expected {target_mk}"
+        )
+
+    mk_text = target_mk.read_text(encoding="utf-8", errors="replace")
+    mk_text = re.sub(r"(?m)^\s*PRODUCT_DEVICE\s*:=.*$", f"PRODUCT_DEVICE := {dev.codename}", mk_text)
+    mk_text = re.sub(r"(?m)^\s*PRODUCT_NAME\s*:=.*$", f"PRODUCT_NAME := {product_name}", mk_text)
+    mk_text = mk_text.replace("vendor/omni/config/common.mk", "vendor/twrp/config/common.mk")
+    mk_text = re.sub(
+        r"device/" + re.escape(dev.vendor) + r"/[^/\s)]+",
+        f"device/{dev.vendor}/{dev.codename}",
+        mk_text,
+    )
+    target_mk.write_text(mk_text, encoding="utf-8")
+
+    android_products = "\n".join([
+        "PRODUCT_MAKEFILES := \\",
+        f"    $(LOCAL_DIR)/{product_name}.mk",
+        "",
+        "COMMON_LUNCH_CHOICES := \\",
+        f"    {product_name}-user \\",
+        f"    {product_name}-userdebug \\",
+        f"    {product_name}-eng",
+        "",
+    ])
+    (dt_dir / "AndroidProducts.mk").write_text(android_products, encoding="utf-8")
+
+    # Normalize stale display-name device paths in text build metadata.
+    for path in dt_dir.rglob("*"):
+        if not path.is_file() or path in {target_mk, dt_dir / "AndroidProducts.mk"}:
+            continue
+        if path.suffix not in {".mk", ".bp", ".sh", ".rc", ".xml", ".fstab"}:
+            continue
+        try:
+            content = path.read_text(encoding="utf-8")
+        except (UnicodeDecodeError, OSError):
+            continue
+        normalized = re.sub(
+            r"device/" + re.escape(dev.vendor) + r"/[^/\s)]+",
+            f"device/{dev.vendor}/{dev.codename}",
+            content,
+        )
+        normalized = normalized.replace("vendor/omni/config/common.mk", "vendor/twrp/config/common.mk")
+        if normalized != content:
+            path.write_text(normalized, encoding="utf-8")
+
+
 def detect_makefile_name(dt_dir: Path, dev: DeviceIdentity, flavor: str) -> str:
     if flavor == "pbrp" and (dt_dir / f"pb_{dev.codename}.mk").is_file():
         return f"pb_{dev.codename}"
@@ -2134,6 +2195,8 @@ def main() -> None:
             gen_dir = run_twrpdtgen(primary_img, tmp_path / "twrpdtgen_out")
             if gen_dir is not None and gen_dir.is_dir():
                 shutil.copytree(gen_dir, dt_dir, dirs_exist_ok=True)
+                if args.recovery_flavor == "twrp":
+                    normalize_twrp_product_tree(dt_dir, dev)
                 used_twrpdtgen = True
 
         if not used_twrpdtgen:
