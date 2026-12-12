@@ -259,7 +259,7 @@ class TestForgeGenerators(unittest.TestCase):
             self.assertIn("vendor/twrp/config/common.mk", product)
             self.assertIn("device/hotwav/note_16/device.mk", product)
             self.assertIn("$(LOCAL_DIR)/twrp_note_16.mk", products)
-            self.assertIn("twrp_note_16-trunk_staging-eng", products)
+            self.assertIn("twrp_note_16-ap2a-eng", products)
             self.assertNotIn("omni_Note_16", products)
 
     def test_mode1_recovery_orangefox_and_topological_ko(self) -> None:
