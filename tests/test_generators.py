@@ -336,6 +336,61 @@ class TestForgeGenerators(unittest.TestCase):
             self.assertIn("OF_MAINTAINER := ForgeTester", bc)
             self.assertIn("TW_BRIGHTNESS_PATH :=", bc)
 
+            # vendor_boot must receive a recovery ramdisk, not recovery-as-boot flags.
+            self.assertIn("BOARD_INCLUDE_RECOVERY_RAMDISK_IN_VENDOR_BOOT := true", bc)
+            self.assertIn("BOARD_MOVE_RECOVERY_RESOURCES_TO_VENDOR_BOOT := true", bc)
+            self.assertIn("BOARD_VENDOR_BOOTIMAGE_PARTITION_SIZE := 100663296", bc)
+            self.assertNotIn("BOARD_USES_RECOVERY_AS_BOOT := true", bc)
+            self.assertNotIn("TARGET_PREBUILT_KERNEL :=", bc)
+
+            # The fallback AndroidProducts.mk must contain real lines, not literal \\n text.
+            product_lines = lunch_choices.splitlines()
+            self.assertEqual(product_lines[0], "PRODUCT_MAKEFILES := \\")
+            self.assertEqual(product_lines[1], "    $(LOCAL_DIR)/twrp_aurora.mk")
+            self.assertEqual(product_lines[3], "COMMON_LUNCH_CHOICES := \\")
+
+    def test_mode1_twrp_vendorboot_uses_native_tree(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            dump_zip = tmp_path / "recovery_dump_aurora.zip"
+            _create_synthetic_recovery_zip(dump_zip)
+            out_repo = tmp_path / "repo"
+            meta_json = tmp_path / "build_meta.json"
+            res = subprocess.run(
+                [
+                    sys.executable,
+                    str(GEN_DIR / "build_recovery_dt.py"),
+                    "--dump",
+                    str(dump_zip),
+                    "--output-dir",
+                    str(out_repo),
+                    "--recovery-flavor",
+                    "twrp",
+                    "--meta-out",
+                    str(meta_json),
+                ],
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            self.assertIn("Recovery device tree ready", res.stdout)
+            self.assertIn("fallback skeleton", res.stdout.lower())
+
+            dt = out_repo / "device" / "xiaomi" / "aurora"
+            bc = (dt / "BoardConfig.mk").read_text(encoding="utf-8")
+            self.assertIn("BOARD_INCLUDE_RECOVERY_RAMDISK_IN_VENDOR_BOOT := true", bc)
+            self.assertIn("BOARD_MOVE_RECOVERY_RESOURCES_TO_VENDOR_BOOT := true", bc)
+            self.assertNotIn("BOARD_USES_RECOVERY_AS_BOOT := true", bc)
+            self.assertNotIn("TARGET_PREBUILT_KERNEL :=", bc)
+            self.assertFalse((dt / "prebuilt" / "kernel").exists())
+
+            products = (dt / "AndroidProducts.mk").read_text(encoding="utf-8")
+            product_lines = products.splitlines()
+            self.assertEqual(product_lines[0], "PRODUCT_MAKEFILES := \\")
+            self.assertEqual(product_lines[1], "    $(LOCAL_DIR)/twrp_aurora.mk")
+            self.assertEqual(product_lines[3], "COMMON_LUNCH_CHOICES := \\")
+            self.assertIn("twrp_aurora-ap2a-eng", products)
+
     def test_mode2_rom_bringup_from_targz(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)
