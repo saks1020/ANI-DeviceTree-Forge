@@ -506,7 +506,7 @@ jobs:
             lunch "${MAKEFILE_NAME}-ap2a-eng"
           else
             # Android 14+ lunch requires product, release, and variant.
-            lunch "${MAKEFILE_NAME}-trunk_staging-eng"
+            lunch "${MAKEFILE_NAME}-ap2a-eng"
           fi
           if [ -n "$EXTRA_MKA_TARGETS" ]; then
             echo "[forge] Pre-building recovery helper targets: $EXTRA_MKA_TARGETS"
