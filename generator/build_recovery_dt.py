@@ -564,11 +564,11 @@ endif
     lunch_primary = f"twrp_{dev.codename}-ap2a-eng"
     lunch_choices = [lunch_primary, f"twrp_{dev.codename}-ap2a-user", f"twrp_{dev.codename}-ap2a-userdebug"]
     (dt_dir / "AndroidProducts.mk").write_text(
-        "PRODUCT_MAKEFILES := \\\\n"
-        f"    $(LOCAL_DIR)/twrp_{dev.codename}.mk\\n\\n"
-        "COMMON_LUNCH_CHOICES := \\\\n"
-        + " \\\\n".join(f"    {choice}" for choice in lunch_choices)
-        + "\\n",
+        "PRODUCT_MAKEFILES := \\\n"
+        f"    $(LOCAL_DIR)/twrp_{dev.codename}.mk\n\n"
+        "COMMON_LUNCH_CHOICES := \\\n"
+        + " \\\n".join(f"    {choice}" for choice in lunch_choices)
+        + "\n",
         encoding="utf-8",
     )
 
@@ -2189,7 +2189,16 @@ def main() -> None:
         )
 
         used_twrpdtgen = False
-        if primary_img is not None and not args.skip_twrpdtgen and not split_vboot_v4:
+        # TWRP vendor_boot targets need the native header-aware skeleton:
+        # twrpdtgen's legacy tree can leave stale recovery-as-boot flags and missing
+        # kernel/DTB prebuilts, which are invalid for a vendor_boot-only image build.
+        use_twrpdtgen = (
+            primary_img is not None
+            and not args.skip_twrpdtgen
+            and not split_vboot_v4
+            and not (args.recovery_flavor == "twrp" and build_target == "vendorboot")
+        )
+        if use_twrpdtgen:
             gen_dir = run_twrpdtgen(primary_img, tmp_path / "twrpdtgen_out")
             if gen_dir is not None and gen_dir.is_dir():
                 shutil.copytree(gen_dir, dt_dir, dirs_exist_ok=True)
