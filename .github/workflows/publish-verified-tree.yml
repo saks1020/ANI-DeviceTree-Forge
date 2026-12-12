@@ -26,7 +26,7 @@ on:
           - orangefox
           - pbrp
       target_branch:
-        description: 'Target branch name ("auto" picks aera-16.0 / twrp-12.1 / fox_12.1 / android-12.1)'
+        description: 'Target branch name ("auto" picks aera-16.0 / twrp-12.1 / fox_14.1 / android-12.1)'
         required: false
         default: 'auto'
       maintainer:
