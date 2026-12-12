@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - fix/hotwav-note16-orangefox
+      - fix/hotwav-note16-twrp
   pull_request:
     branches:
       - main
