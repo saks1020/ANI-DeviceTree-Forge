@@ -1,4 +1,4 @@
-# HOTWAV Note 16 — OrangeFox 14.1 device configuration
+# HOTWAV Note 16 — TWRP device configuration
 # Hardware values are based on the stock firmware dump; do not invent missing kernel/DTB binaries.
 # SPDX-License-Identifier: Apache-2.0
 
@@ -44,11 +44,6 @@ TARGET_NO_BOOTLOADER := true
 BOARD_KERNEL_PAGESIZE := 4096
 BOARD_BOOT_HEADER_VERSION := 4
 BOARD_MKBOOTIMG_ARGS += --header_version $(BOARD_BOOT_HEADER_VERSION)
-BOARD_KERNEL_BASE := 0x00000000
-BOARD_RAMDISK_OFFSET := 0x05400000
-BOARD_KERNEL_TAGS_OFFSET := 0x00000100
-BOARD_MKBOOTIMG_ARGS += --ramdisk_offset $(BOARD_RAMDISK_OFFSET)
-BOARD_MKBOOTIMG_ARGS += --tags_offset $(BOARD_KERNEL_TAGS_OFFSET)
 BOARD_KERNEL_CMDLINE := console=ttyS1,115200n8 bootconfig bootconfig
 TARGET_NO_KERNEL := true
 ifneq ($(wildcard $(DEVICE_PATH)/prebuilt/dtb.img),)
@@ -86,7 +81,7 @@ BOARD_AVB_ENABLE := true
 # Recovery fstab
 TARGET_RECOVERY_FSTAB := $(DEVICE_PATH)/recovery/root/system/etc/recovery.fstab
 
-# OrangeFox / TWRP configuration
+# TWRP configuration
 TW_THEME := portrait_hdpi
 TW_EXTRA_LANGUAGES := true
 TW_INPUT_BLACKLIST := "hbtp_vm"
