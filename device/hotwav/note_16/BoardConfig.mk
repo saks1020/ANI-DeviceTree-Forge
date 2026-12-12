@@ -19,9 +19,9 @@ AB_OTA_PARTITIONS += \
     system \
     odm \
     product \
+    system_ext \
     vendor_dlkm \
     system_dlkm \
-    system_ext \
     vbmeta_system \
     vendor \
     boot
