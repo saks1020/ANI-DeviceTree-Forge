@@ -3,4 +3,4 @@ PRODUCT_MAKEFILES := \
 
 COMMON_LUNCH_CHOICES := \
     twrp_note_16-ap2a-eng \
-    twrp_note_16-trunk_staging-eng
+    twrp_note_16-eng
