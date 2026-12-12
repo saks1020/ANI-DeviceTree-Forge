@@ -566,6 +566,7 @@ endif
     $(LOCAL_DIR)/twrp_{dev.codename}.mk
 
 COMMON_LUNCH_CHOICES := \\
+    twrp_{dev.codename}-ap2a-eng \\
     twrp_{dev.codename}-user \\
     twrp_{dev.codename}-userdebug \\
     twrp_{dev.codename}-eng
