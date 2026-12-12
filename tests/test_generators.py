@@ -271,6 +271,8 @@ class TestForgeGenerators(unittest.TestCase):
             self.assertTrue((dt / "BoardConfig.mk").is_file())
             self.assertTrue((dt / "vendorsetup.sh").is_file())
             self.assertTrue((dt / "FORGE_REPORT.md").is_file())
+            lunch_choices = (dt / "AndroidProducts.mk").read_text(encoding="utf-8")
+            self.assertIn("twrp_aurora-ap2a-eng", lunch_choices)
 
             # Verify topological dependency order: bus_core -> disp_panel -> goodix_ts
             load_order = (
@@ -567,6 +569,8 @@ class TestForgeGenerators(unittest.TestCase):
             bc = (dt / "BoardConfig.mk").read_text(encoding="utf-8")
             self.assertIn("BOARD_KERNEL_PAGESIZE := 2048", bc)
             self.assertIn("BOARD_BOOT_HEADER_VERSION := 4", bc)
+            self.assertIn("BOARD_RAMDISK_OFFSET := 0x11000000", bc)
+            self.assertIn("BOARD_KERNEL_TAGS_OFFSET := 0x10000100", bc)
             self.assertIn("BUILD_BROKEN_PLUGIN_VALIDATION :=", bc)
             self.assertIn("TARGET_RECOVERY_PIXEL_FORMAT := RGBX_8888", bc)
             self.assertIn("TW_SUPPORT_INPUT_FF_HAPTICS := true", bc)
