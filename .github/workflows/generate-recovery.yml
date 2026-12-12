@@ -360,6 +360,14 @@ jobs:
               twrp_note_16-userdebug \
               twrp_note_16-eng
           EOF
+
+          # Keep lunch discovery compatible with TWRP manifests that do not
+          # register AndroidProducts.mk through their envsetup scan.
+          cat > vendorsetup.sh <<'EOF'
+          add_lunch_combo twrp_note_16-eng
+          add_lunch_combo twrp_note_16-userdebug
+          add_lunch_combo twrp_note_16-user
+          EOF
           
           # 4. إصلاح جميع المسارات الخاطئة (Note_16 إلى note_16) في كل الملفات
           find . -type f -exec sed -i 's/device\/hotwav\/Note_16/device\/hotwav\/note_16/g' {} +
