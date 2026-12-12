@@ -154,6 +154,52 @@ jobs:
             rm -f "device/hotwav/note_16/vendorsetup.sh"
           fi
 
+      - name: Preflight generated TWRP vendor_boot configuration
+        if: inputs.recovery_flavor == 'twrp' && steps.gen.outputs.build_target == 'vendorboot'
+        env:
+          DEVICE_PATH: \${{ steps.gen.outputs.device_path }}
+          MAKEFILE_NAME: \${{ steps.gen.outputs.makefile_name }}
+        run: |
+          python3 - <<'PY'
+          import os, re
+          from pathlib import Path
+
+          root = Path(os.environ["DEVICE_PATH"])
+          board = (root / "BoardConfig.mk").read_text(encoding="utf-8")
+          device = (root / "device.mk").read_text(encoding="utf-8")
+          products = (root / "AndroidProducts.mk").read_text(encoding="utf-8")
+          product = os.environ["MAKEFILE_NAME"]
+
+          required = [
+              "BOARD_INCLUDE_RECOVERY_RAMDISK_IN_VENDOR_BOOT := true",
+              "BOARD_MOVE_RECOVERY_RESOURCES_TO_VENDOR_BOOT := true",
+          ]
+          missing = [line for line in required if line not in board]
+          if missing:
+              raise SystemExit(f"[preflight] Missing vendor_boot flags: {missing}")
+          if "BOARD_USES_RECOVERY_AS_BOOT := true" in board:
+              raise SystemExit("[preflight] Invalid recovery-as-boot flag on vendor_boot target")
+          if "TARGET_PREBUILT_KERNEL" in board:
+              raise SystemExit("[preflight] vendor_boot build must not require a kernel prebuilt")
+          if "PRODUCT_BUILD_VENDOR_BOOT_IMAGE := true" not in device:
+              raise SystemExit("[preflight] device.mk does not enable vendor_boot image generation")
+          if f"$(LOCAL_DIR)/{product}.mk" not in products:
+              raise SystemExit("[preflight] AndroidProducts.mk does not reference the selected product")
+          if f"{product}-ap2a-eng" not in products:
+              raise SystemExit("[preflight] AndroidProducts.mk lacks the ap2a eng lunch target")
+
+          size = re.search(r"(?m)^BOARD_VENDOR_BOOTIMAGE_PARTITION_SIZE := (\d+)$", board)
+          if not size or int(size.group(1)) <= 0:
+              raise SystemExit("[preflight] Missing or invalid vendor_boot partition size")
+
+          for key in ("TARGET_PREBUILT_DTB", "TARGET_PREBUILT_KERNEL"):
+              match = re.search(rf"(?m)^{key} := \$\(DEVICE_PATH\)/([^\s]+)$", board)
+              if match and not (root / match.group(1)).is_file():
+                  raise SystemExit(f"[preflight] {key} points to missing file: {match.group(1)}")
+
+          print("[preflight] TWRP vendor_boot device tree checks passed.")
+          PY
+
       - name: Extract original stock vendor_boot.img as a reference backup (if present)
         run: |
           mkdir -p /tmp/forge-dump/stock
