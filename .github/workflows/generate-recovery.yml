@@ -1,6 +1,11 @@
 name: Generate Recovery Tree & Build (Mode 1)
 
 on:
+  push:
+    branches:
+      - fix/hotwav-note16-diagnostics
+    paths:
+      - '.github/workflows/generate-recovery.yml'
   workflow_dispatch:
     inputs:
       dump_source:
@@ -79,7 +84,7 @@ jobs:
       gki_modules_count: ${{ steps.gen.outputs.gki_modules_count }}
     steps:
       - name: Restrict manual builds to repository owner
-        if: github.event.repository.owner.login != github.event.sender.login
+        if: github.event_name == 'workflow_dispatch' && github.event.repository.owner.login != github.event.sender.login
         run: |
           echo "Only the fork owner may dispatch recovery builds."
           exit 1
@@ -135,8 +140,8 @@ jobs:
       - name: Generate & live-patch recovery device tree
         id: gen
         env:
-          RECOVERY_FLAVOR: ${{ inputs.recovery_flavor }}
-          MAINTAINER: ${{ inputs.maintainer }}
+          RECOVERY_FLAVOR: ${{ (inputs.recovery_flavor || 'twrp') }}
+          MAINTAINER: ${{ (inputs.maintainer || 'ANI-DeviceTree-Forge') }}
           ENABLE_FBE: ${{ inputs.enable_fbe }}
         run: |
           EXTRA_ARGS=""
@@ -155,7 +160,7 @@ jobs:
           fi
 
       - name: Preflight generated TWRP vendor_boot configuration
-        if: inputs.recovery_flavor == 'twrp' && steps.gen.outputs.build_target == 'vendorboot'
+        if: (inputs.recovery_flavor || 'twrp') == 'twrp' && steps.gen.outputs.build_target == 'vendorboot'
         env:
           DEVICE_PATH: ${{ steps.gen.outputs.device_path }}
           MAKEFILE_NAME: ${{ steps.gen.outputs.makefile_name }}
@@ -253,7 +258,7 @@ jobs:
         env:
           DEVICE_PATH: ${{ steps.gen.outputs.device_path }}
           CODENAME: ${{ steps.gen.outputs.codename }}
-          FLAVOR: ${{ inputs.recovery_flavor }}
+          FLAVOR: ${{ (inputs.recovery_flavor || 'twrp') }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -272,7 +277,7 @@ jobs:
           fi
 
   build-recovery:
-    name: Compile Recovery Image (${{ inputs.recovery_flavor }})
+    name: Compile Recovery Image (${{ (inputs.recovery_flavor || 'twrp') }})
     needs: generate-tree
     if: inputs.generate_tree_only != true
     runs-on: ubuntu-22.04
@@ -336,8 +341,8 @@ jobs:
       - name: Resolve manifest & sync recovery source tree
         id: sync
         env:
-          FLAVOR: ${{ inputs.recovery_flavor }}
-          REQ_BRANCH: ${{ inputs.manifest_branch }}
+          FLAVOR: ${{ (inputs.recovery_flavor || 'twrp') }}
+          REQ_BRANCH: ${{ (inputs.manifest_branch || 'auto') }}
         run: |
           WORK="$HOME/recovery_build"
           mkdir -p "$WORK"
@@ -398,25 +403,25 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: ${{ steps.sync.outputs.src_dir }}/out/ccache
-          key: ccache-${{ inputs.recovery_flavor }}-${{ steps.sync.outputs.branch }}-${{ needs.generate-tree.outputs.codename }}-${{ github.run_id }}
+          key: ccache-${{ (inputs.recovery_flavor || 'twrp') }}-${{ steps.sync.outputs.branch }}-${{ needs.generate-tree.outputs.codename }}-${{ github.run_id }}
           restore-keys: |
-            ccache-${{ inputs.recovery_flavor }}-${{ steps.sync.outputs.branch }}-${{ needs.generate-tree.outputs.codename }}-
-            ccache-${{ inputs.recovery_flavor }}-${{ steps.sync.outputs.branch }}-
+            ccache-${{ (inputs.recovery_flavor || 'twrp') }}-${{ steps.sync.outputs.branch }}-${{ needs.generate-tree.outputs.codename }}-
+            ccache-${{ (inputs.recovery_flavor || 'twrp') }}-${{ steps.sync.outputs.branch }}-
 
       - name: Compile Recovery Image
         id: compile
         shell: bash
         env:
           SRC_DIR: ${{ steps.sync.outputs.src_dir }}
-          FLAVOR: ${{ inputs.recovery_flavor }}
+          FLAVOR: ${{ (inputs.recovery_flavor || 'twrp') }}
           CODENAME: ${{ needs.generate-tree.outputs.codename }}
           MAKEFILE_NAME: ${{ needs.generate-tree.outputs.makefile_name }}
           DETECTED_TARGET: ${{ needs.generate-tree.outputs.build_target }}
-          TARGET_OVERRIDE: ${{ inputs.build_target_override }}
+          TARGET_OVERRIDE: ${{ (inputs.build_target_override || 'vendorboot') }}
           AB_DEVICE: ${{ needs.generate-tree.outputs.ab_device }}
           VIRTUAL_AB: ${{ needs.generate-tree.outputs.virtual_ab }}
           MANIFEST_BRANCH: ${{ steps.sync.outputs.branch }}
-          MAINTAINER: ${{ inputs.maintainer }}
+          MAINTAINER: ${{ (inputs.maintainer || 'ANI-DeviceTree-Forge') }}
           ENABLE_CCACHE: ${{ inputs.use_ccache }}
           ENABLE_FBE: ${{ inputs.enable_fbe }}
         run: |
@@ -597,21 +602,21 @@ jobs:
           fi
 
       - name: Checkout image validation tools
-        if: inputs.recovery_flavor == 'twrp' && steps.compile.outputs.target == 'vendorboot'
+        if: (inputs.recovery_flavor || 'twrp') == 'twrp' && steps.compile.outputs.target == 'vendorboot'
         uses: actions/checkout@v4
         with:
           path: forge-tools
           lfs: false
 
       - name: Download stock vendor_boot for comparison
-        if: inputs.recovery_flavor == 'twrp' && steps.compile.outputs.target == 'vendorboot'
+        if: (inputs.recovery_flavor || 'twrp') == 'twrp' && steps.compile.outputs.target == 'vendorboot'
         uses: actions/download-artifact@v4
         with:
           name: stock-vendor-boot-${{ needs.generate-tree.outputs.codename }}
           path: ${{ runner.temp }}/stock-vendor-boot
 
       - name: Assemble experimental vendor_boot preserving stock fragments
-        if: inputs.recovery_flavor == 'twrp' && steps.compile.outputs.target == 'vendorboot'
+        if: (inputs.recovery_flavor || 'twrp') == 'twrp' && steps.compile.outputs.target == 'vendorboot'
         env:
           SRC_DIR: ${{ steps.sync.outputs.src_dir }}
         run: |
@@ -622,7 +627,7 @@ jobs:
             --output "${{ runner.temp }}/vendor_boot_EXPERIMENTAL_UNSIGNED.img"
 
       - name: Upload experimental image for review
-        if: inputs.recovery_flavor == 'twrp' && steps.compile.outputs.target == 'vendorboot'
+        if: (inputs.recovery_flavor || 'twrp') == 'twrp' && steps.compile.outputs.target == 'vendorboot'
         uses: actions/upload-artifact@v4
         with:
           name: twrp-${{ needs.generate-tree.outputs.codename }}-experimental-unsigned
@@ -634,14 +639,14 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: ${{ steps.sync.outputs.src_dir }}/out/ccache
-          key: ccache-${{ inputs.recovery_flavor }}-${{ steps.sync.outputs.branch }}-${{ needs.generate-tree.outputs.codename }}-${{ github.run_id }}
+          key: ccache-${{ (inputs.recovery_flavor || 'twrp') }}-${{ steps.sync.outputs.branch }}-${{ needs.generate-tree.outputs.codename }}-${{ github.run_id }}
 
       - name: Prune stale ccache entries (stay within 10 GB repo cache budget)
         if: always() && inputs.use_ccache == true && steps.sync.outcome == 'success'
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
-          CACHE_PREFIX: ccache-${{ inputs.recovery_flavor }}-${{ steps.sync.outputs.branch }}-${{ needs.generate-tree.outputs.codename }}-
+          CACHE_PREFIX: ccache-${{ (inputs.recovery_flavor || 'twrp') }}-${{ steps.sync.outputs.branch }}-${{ needs.generate-tree.outputs.codename }}-
         run: |
           curl -s -H "Authorization: Bearer $GH_TOKEN" \
             "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/caches?key=$CACHE_PREFIX&per_page=100" \
@@ -656,15 +661,15 @@ jobs:
       - name: Upload Built Recovery Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ inputs.recovery_flavor }}-${{ needs.generate-tree.outputs.codename }}-${{ steps.compile.outputs.target }}
+          name: ${{ (inputs.recovery_flavor || 'twrp') }}-${{ needs.generate-tree.outputs.codename }}-${{ steps.compile.outputs.target }}
           path: ~/forge_release/*
 
       - name: Publish Recovery GitHub Release
-        if: ${{ !(inputs.recovery_flavor == 'twrp' && steps.compile.outputs.target == 'vendorboot') }}
+        if: ${{ !((inputs.recovery_flavor || 'twrp') == 'twrp' && steps.compile.outputs.target == 'vendorboot') }}
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: recovery-${{ needs.generate-tree.outputs.codename }}-${{ inputs.recovery_flavor }}-${{ github.run_id }}
-          name: "${{ inputs.recovery_flavor }} for ${{ needs.generate-tree.outputs.codename }} (${{ steps.compile.outputs.target }}image)"
+          tag_name: recovery-${{ needs.generate-tree.outputs.codename }}-${{ (inputs.recovery_flavor || 'twrp') }}-${{ github.run_id }}
+          name: "${{ (inputs.recovery_flavor || 'twrp') }} for ${{ needs.generate-tree.outputs.codename }} (${{ steps.compile.outputs.target }}image)"
           prerelease: true
           files: |
             ~/forge_release/*.img
@@ -675,7 +680,7 @@ jobs:
             ## ANI-DeviceTree-Forge Automated Recovery Build
 
             - **Device:** `${{ needs.generate-tree.outputs.vendor }}/${{ needs.generate-tree.outputs.codename }}`
-            - **Flavor / Branch:** `${{ inputs.recovery_flavor }}` (`${{ steps.sync.outputs.branch }}`)
+            - **Flavor / Branch:** `${{ (inputs.recovery_flavor || 'twrp') }}` (`${{ steps.sync.outputs.branch }}`)
             - **Build Target:** `${{ steps.compile.outputs.target }}image`
             - **Bundled GKI `.ko` Modules:** `${{ needs.generate-tree.outputs.gki_modules_count }}`
 
