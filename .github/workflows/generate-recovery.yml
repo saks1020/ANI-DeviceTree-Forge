@@ -596,6 +596,38 @@ jobs:
             ccache -s || true
           fi
 
+      - name: Checkout image validation tools
+        if: inputs.recovery_flavor == 'twrp' && steps.compile.outputs.target == 'vendorboot'
+        uses: actions/checkout@v4
+        with:
+          path: forge-tools
+          lfs: false
+
+      - name: Download stock vendor_boot for comparison
+        if: inputs.recovery_flavor == 'twrp' && steps.compile.outputs.target == 'vendorboot'
+        uses: actions/download-artifact@v4
+        with:
+          name: stock-vendor-boot-${{ needs.generate-tree.outputs.codename }}
+          path: ${{ runner.temp }}/stock-vendor-boot
+
+      - name: Assemble experimental vendor_boot preserving stock fragments
+        if: inputs.recovery_flavor == 'twrp' && steps.compile.outputs.target == 'vendorboot'
+        env:
+          SRC_DIR: ${{ steps.sync.outputs.src_dir }}
+        run: |
+          python3 forge-tools/generator/graft_vendor_boot.py \
+            --stock "${{ runner.temp }}/stock-vendor-boot/vendor_boot.img" \
+            --built "$HOME/forge_release/vendor_boot.img" \
+            --avbtool "$SRC_DIR/external/avb/avbtool.py" \
+            --output "${{ runner.temp }}/vendor_boot_EXPERIMENTAL_UNSIGNED.img"
+
+      - name: Upload experimental image for review
+        if: inputs.recovery_flavor == 'twrp' && steps.compile.outputs.target == 'vendorboot'
+        uses: actions/upload-artifact@v4
+        with:
+          name: twrp-${{ needs.generate-tree.outputs.codename }}-experimental-unsigned
+          path: ${{ runner.temp }}/vendor_boot_EXPERIMENTAL_UNSIGNED.img
+
       - name: Save ccache (even if compilation stopped early)
         if: always() && inputs.use_ccache == true && steps.sync.outcome == 'success'
         continue-on-error: true
@@ -628,6 +660,7 @@ jobs:
           path: ~/forge_release/*
 
       - name: Publish Recovery GitHub Release
+        if: ${{ !(inputs.recovery_flavor == 'twrp' && steps.compile.outputs.target == 'vendorboot') }}
         uses: softprops/action-gh-release@v2
         with:
           tag_name: recovery-${{ needs.generate-tree.outputs.codename }}-${{ inputs.recovery_flavor }}-${{ github.run_id }}
