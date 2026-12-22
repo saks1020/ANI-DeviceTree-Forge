@@ -615,12 +615,19 @@ jobs:
           name: stock-vendor-boot-${{ needs.generate-tree.outputs.codename }}
           path: ${{ runner.temp }}/stock-vendor-boot
 
+      - name: Set up diagnostic image tools
+        if: (inputs.recovery_flavor || 'twrp') == 'twrp' && steps.compile.outputs.target == 'vendorboot'
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
       - name: Assemble experimental vendor_boot preserving stock fragments
         if: (inputs.recovery_flavor || 'twrp') == 'twrp' && steps.compile.outputs.target == 'vendorboot'
         env:
           SRC_DIR: ${{ steps.sync.outputs.src_dir }}
         run: |
-          python3 forge-tools/generator/graft_vendor_boot.py \
+          python3 -m pip install lz4==4.3.3
+          python3 forge-tools/generator/graft_vendor_boot.py --diagnostics \
             --stock "${{ runner.temp }}/stock-vendor-boot/vendor_boot.img" \
             --built "$HOME/forge_release/vendor_boot.img" \
             --avbtool "$SRC_DIR/external/avb/avbtool.py" \
@@ -630,7 +637,7 @@ jobs:
         if: (inputs.recovery_flavor || 'twrp') == 'twrp' && steps.compile.outputs.target == 'vendorboot'
         uses: actions/upload-artifact@v4
         with:
-          name: twrp-${{ needs.generate-tree.outputs.codename }}-experimental-unsigned
+          name: twrp-${{ needs.generate-tree.outputs.codename }}-diagnostics-v2-unsigned
           path: ${{ runner.temp }}/vendor_boot_EXPERIMENTAL_UNSIGNED.img
 
       - name: Save ccache (even if compilation stopped early)

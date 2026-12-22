@@ -48,6 +48,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("stock", "built", "output", "avbtool"):
         parser.add_argument("--" + name, required=True, type=pathlib.Path)
+    parser.add_argument("--diagnostics", action="store_true")
     args = parser.parse_args()
     if args.output.resolve() in (args.stock.resolve(), args.built.resolve()):
         raise ValueError("Output must differ from input images")
@@ -59,6 +60,9 @@ def main():
     recovery = [(entry, kind, data) for entry, kind, data in built if kind == 2]
     if not recovery or any(not data for _, _, data in recovery):
         raise ValueError("Built image lacks a recovery fragment")
+    if args.diagnostics:
+        from diagnose_recovery_ramdisk import add_diagnostics
+        recovery = [(entry, kind, add_diagnostics(data)) for entry, kind, data in recovery]
     fragments = [f for f in fragments if f[1] != 2] + recovery
     ram, table = bytearray(), bytearray()
     for entry, _, data in fragments:
